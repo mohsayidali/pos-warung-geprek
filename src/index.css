@@ -34,6 +34,7 @@ body {
   min-height: 100dvh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 300ms ease-in-out, color 300ms ease-in-out;
 }
 
 .dark,
@@ -50,12 +51,28 @@ body {
   padding: 0;
 }
 
+/* Circular Reveal via View Transitions API */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
 .theme-card {
   border-radius: var(--radius-card);
+  transition: background-color 300ms ease-in-out, border-color 300ms ease-in-out, color 300ms ease-in-out;
 }
 
 .theme-ctrl {

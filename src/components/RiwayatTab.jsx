@@ -6,8 +6,16 @@ import {
   Trash2,
   ReceiptText,
   X,
+  CalendarClock,
 } from 'lucide-react';
-import { formatIDR, formatDateInput } from '../utils/formatters';
+import {
+  formatIDR,
+  formatDateInput,
+  formatDeadlineDateTime,
+  getOrderPaidAmount,
+  isPreOrder,
+  stripOrderAddressPrefix,
+} from '../utils/formatters';
 
 export default function RiwayatTab({
   orders,
@@ -81,7 +89,7 @@ export default function RiwayatTab({
   ]);
 
   const totalRevenue = useMemo(
-    () => filteredOrders.reduce((sum, o) => sum + o.total, 0),
+    () => filteredOrders.reduce((sum, o) => sum + getOrderPaidAmount(o), 0),
     [filteredOrders]
   );
 
@@ -115,24 +123,58 @@ export default function RiwayatTab({
 
   const getOrderMeta = (order) => {
     const addrLower = (order.address || '').toLowerCase();
-    const isDelivery = addrLower.startsWith('delivery');
+    const preOrder = isPreOrder(order);
+    const isDelivery = !preOrder && addrLower.startsWith('delivery');
     const isBungkus =
-      addrLower.includes('bungkus') || addrLower.includes('takeaway');
+      !preOrder &&
+      (addrLower.includes('bungkus') || addrLower.includes('takeaway'));
 
     const methodBadgeClass =
       order.method === 'Tunai'
         ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
         : order.method === 'QRIS'
         ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
+        : order.method === 'Bayar Nanti' || order.paymentStatus === 'Belum Bayar'
+        ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60'
         : 'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60';
 
-    const typeBadgeClass = isDelivery
+    const typeBadgeClass = preOrder
+      ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
+      : isDelivery
       ? 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/60'
       : isBungkus
       ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
       : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700';
 
-    return { isDelivery, methodBadgeClass, typeBadgeClass };
+    const paymentStatusBadge =
+      order.paymentStatus === 'DP'
+        ? {
+            label: `DP ${formatIDR(order.dpAmount)} • Sisa ${formatIDR(order.remainingAmount)}`,
+            shortLabel: `DP • Sisa ${formatIDR(order.remainingAmount)}`,
+            className:
+              'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
+          }
+        : order.paymentStatus === 'Belum Bayar'
+        ? {
+            label: 'Belum Bayar',
+            shortLabel: 'Belum Bayar',
+            className:
+              'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60',
+          }
+        : {
+            label: 'Lunas',
+            shortLabel: 'Lunas',
+            className:
+              'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
+          };
+
+    return {
+      preOrder,
+      isDelivery,
+      methodBadgeClass,
+      typeBadgeClass,
+      paymentStatusBadge,
+    };
   };
 
   return (
@@ -234,6 +276,7 @@ export default function RiwayatTab({
             <option value="Tunai">Tunai</option>
             <option value="QRIS">QRIS</option>
             <option value="Transfer">Transfer</option>
+            <option value="Bayar Nanti">Bayar Nanti</option>
           </select>
         </div>
       </div>
@@ -252,8 +295,13 @@ export default function RiwayatTab({
           </div>
         ) : (
           filteredOrders.map((order) => {
-            const { isDelivery, methodBadgeClass, typeBadgeClass } =
-              getOrderMeta(order);
+            const {
+              preOrder,
+              isDelivery,
+              methodBadgeClass,
+              typeBadgeClass,
+              paymentStatusBadge,
+            } = getOrderMeta(order);
             return (
               <div
                 key={order.id}
@@ -261,7 +309,7 @@ export default function RiwayatTab({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center flex-wrap gap-1.5">
                       <span className="font-mono text-xs font-extrabold text-[var(--accent-text)] tabular-nums">
                         {order.id}
                       </span>
@@ -270,6 +318,13 @@ export default function RiwayatTab({
                       >
                         {order.method}
                       </span>
+                      {(preOrder || order.paymentStatus !== 'Lunas') && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border tabular-nums ${paymentStatusBadge.className}`}
+                        >
+                          {paymentStatusBadge.shortLabel}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
                       {new Date(order.date).toLocaleDateString('id-ID', {
@@ -292,7 +347,11 @@ export default function RiwayatTab({
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border mt-0.5 ${typeBadgeClass}`}
                     >
-                      {isDelivery ? 'Delivery' : order.address || 'Di Tempat'}
+                      {preOrder
+                        ? 'Pesanan'
+                        : isDelivery
+                        ? 'Delivery'
+                        : order.address || 'Di Tempat'}
                     </span>
                   </div>
                 </div>
@@ -301,9 +360,15 @@ export default function RiwayatTab({
                   <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                     {order.customerName || 'Pelanggan'}
                   </p>
-                  {isDelivery && (
+                  {(isDelivery || preOrder) && (
                     <p className="text-[11px] font-medium text-violet-700 dark:text-violet-300">
-                      Alamat: {order.address.replace(/^Delivery\s*-\s*/i, '')}
+                      Alamat: {stripOrderAddressPrefix(order.address)}
+                    </p>
+                  )}
+                  {preOrder && order.deadlineAt && (
+                    <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 tabular-nums">
+                      <CalendarClock size={12} />
+                      <span>Deadline: {formatDeadlineDateTime(order.deadlineAt)}</span>
                     </p>
                   )}
                   <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug">
@@ -378,8 +443,13 @@ export default function RiwayatTab({
                 </tr>
               ) : (
                 filteredOrders.map((order) => {
-                  const { isDelivery, methodBadgeClass, typeBadgeClass } =
-                    getOrderMeta(order);
+                  const {
+                    preOrder,
+                    isDelivery,
+                    methodBadgeClass,
+                    typeBadgeClass,
+                    paymentStatusBadge,
+                  } = getOrderMeta(order);
 
                   return (
                     <tr
@@ -413,25 +483,44 @@ export default function RiwayatTab({
                             .map((i) => `${i.qty}x ${i.name}`)
                             .join(', ')}
                         </div>
+                        {preOrder && order.deadlineAt && (
+                          <div className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 mt-0.5 tabular-nums">
+                            <CalendarClock size={11} />
+                            <span>
+                              Deadline: {formatDeadlineDateTime(order.deadlineAt)}
+                            </span>
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 max-w-[180px]">
+                      <td className="py-3 px-4 max-w-[190px]">
                         <span
                           title={order.address || 'Di Tempat'}
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${typeBadgeClass}`}
                         >
-                          {isDelivery ? 'Delivery' : order.address || 'Di Tempat'}
+                          {preOrder
+                            ? 'Pesanan'
+                            : isDelivery
+                            ? 'Delivery'
+                            : order.address || 'Di Tempat'}
                         </span>
-                        {isDelivery && (
+                        {(isDelivery || preOrder) && (
                           <div
                             title={order.address}
                             className="text-[11px] text-slate-500 dark:text-zinc-400 truncate mt-0.5"
                           >
-                            {order.address.replace(/^Delivery\s*-\s*/i, '')}
+                            {stripOrderAddressPrefix(order.address)}
                           </div>
                         )}
                       </td>
                       <td className="py-3 px-4 text-right font-extrabold text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
-                        {formatIDR(order.total)}
+                        <div>{formatIDR(order.total)}</div>
+                        {(preOrder || order.paymentStatus !== 'Lunas') && (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border mt-1 ${paymentStatusBadge.className}`}
+                          >
+                            {paymentStatusBadge.shortLabel}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span

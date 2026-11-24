@@ -1,4 +1,4 @@
-import { formatBTPrice } from './formatters';
+import { formatBTPrice, formatDeadlineDateTime, isPreOrder } from './formatters';
 
 export const BLUETOOTH_SERVICES = [
   '000018f0-0000-1000-8000-00805f9b34fb',
@@ -117,7 +117,15 @@ export const buildCustomerReceiptEscPos = (orderReceipt, settings) => {
   text += new Date(orderReceipt.date).toLocaleString('id-ID') + '\n';
   text += '--------------------------------\n' + left;
   text += 'Pelanggan: ' + (orderReceipt.customerName || 'Pelanggan') + '\n';
-  text += 'Tipe/Meja: ' + (orderReceipt.address || 'Di Tempat') + '\n';
+  text += 'Tipe/Almt: ' + (orderReceipt.address || 'Di Tempat') + '\n';
+  if (orderReceipt.deadlineAt) {
+    text +=
+      boldOn +
+      'Deadline : ' +
+      formatDeadlineDateTime(orderReceipt.deadlineAt) +
+      '\n' +
+      boldOff;
+  }
   text += '--------------------------------\n';
   text += boldOn + 'QTY ITEM              TOTAL\n' + boldOff;
 
@@ -141,10 +149,29 @@ export const buildCustomerReceiptEscPos = (orderReceipt, settings) => {
     text += `Biaya Extra : ${formatBTPrice(orderReceipt.extraCharge)}\n`;
   }
   text += boldOn + `TOTAL       : ${formatBTPrice(orderReceipt.total)}\n` + boldOff;
-  text += `Bayar (${orderReceipt.method}): ${formatBTPrice(orderReceipt.cashGiven || orderReceipt.total)}\n`;
-  if (orderReceipt.method === 'Tunai') {
-    text += `Kembali     : ${formatBTPrice(orderReceipt.kembalian || 0)}\n`;
+
+  if (isPreOrder(orderReceipt) || (orderReceipt.paymentStatus && orderReceipt.paymentStatus !== 'Lunas')) {
+    const payStatus = orderReceipt.paymentStatus || 'Lunas';
+    text += boldOn + `Status Bayar: ${payStatus.toUpperCase()}\n` + boldOff;
+    if (payStatus === 'DP') {
+      text += `DP Dibayar  : ${formatBTPrice(orderReceipt.dpAmount || 0)}\n`;
+      text += boldOn + `Sisa Tagihan: ${formatBTPrice(orderReceipt.remainingAmount || 0)}\n` + boldOff;
+    } else if (payStatus === 'Belum Bayar') {
+      text += boldOn + `Sisa Tagihan: ${formatBTPrice(orderReceipt.remainingAmount ?? orderReceipt.total)}\n` + boldOff;
+    }
   }
+
+  if (orderReceipt.paymentStatus !== 'Belum Bayar') {
+    const paidDisplay =
+      orderReceipt.paymentStatus === 'DP'
+        ? orderReceipt.cashGiven || orderReceipt.dpAmount || 0
+        : orderReceipt.cashGiven || orderReceipt.total;
+    text += `Bayar (${orderReceipt.method}): ${formatBTPrice(paidDisplay)}\n`;
+    if (orderReceipt.method === 'Tunai') {
+      text += `Kembali     : ${formatBTPrice(orderReceipt.kembalian || 0)}\n`;
+    }
+  }
+
   text += '--------------------------------\n' + center;
   text += '*** TERIMA KASIH ***\n\n' + feed;
 
@@ -176,7 +203,15 @@ export const buildKitchenTicketEscPos = (orderTicket) => {
     (orderTicket.customerName || 'Pelanggan').toUpperCase() +
     '\n' +
     boldOff;
-  text += 'TIPE/MEJA: ' + (orderTicket.address || 'Di Tempat') + '\n';
+  text += 'TIPE/ALMT: ' + (orderTicket.address || 'Di Tempat') + '\n';
+  if (orderTicket.deadlineAt) {
+    text +=
+      boldOn +
+      'DEADLINE : ' +
+      formatDeadlineDateTime(orderTicket.deadlineAt) +
+      '\n' +
+      boldOff;
+  }
   text += '--------------------------------\n';
   text += boldOn + 'QTY  NAMA MENU & CATATAN\n' + boldOff;
 

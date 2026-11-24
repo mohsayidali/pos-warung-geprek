@@ -1,3 +1,5 @@
+import { formatDeadlineDateTime, getOrderPaidAmount } from './formatters';
+
 export const exportOrdersToExcel = ({
   ordersToExport,
   settings,
@@ -5,14 +7,19 @@ export const exportOrdersToExcel = ({
   paymentFilter = 'ALL',
 }) => {
   const paymentMethods =
-    paymentFilter === 'ALL' ? ['Tunai', 'QRIS', 'Transfer'] : [paymentFilter];
+    paymentFilter === 'ALL'
+      ? ['Tunai', 'QRIS', 'Transfer', 'Bayar Nanti']
+      : [paymentFilter];
 
   let tablesHtml = '';
   paymentMethods.forEach((method) => {
     const methodOrders = ordersToExport.filter((o) => o.method === method);
     if (methodOrders.length === 0) return;
 
-    const methodTotal = methodOrders.reduce((sum, o) => sum + o.total, 0);
+    const methodTotal = methodOrders.reduce(
+      (sum, o) => sum + getOrderPaidAmount(o),
+      0
+    );
 
     tablesHtml += `
       <h3 style="color:#dc2626; margin-top:25px; font-family:sans-serif;">METODE PEMBAYARAN: ${method.toUpperCase()} (${methodOrders.length} Transaksi)</h3>
@@ -22,36 +29,55 @@ export const exportOrdersToExcel = ({
             <th style="padding:10px;">ID Pesanan</th>
             <th style="padding:10px;">Tanggal & Waktu</th>
             <th style="padding:10px;">Pelanggan</th>
-            <th style="padding:10px;">Tipe / Meja</th>
+            <th style="padding:10px;">Tipe / Alamat</th>
             <th style="padding:10px;">Detail Rincian Pesanan</th>
+            <th style="padding:10px;">Status Bayar</th>
             <th style="padding:10px; text-align:right;">Diskon</th>
             <th style="padding:10px; text-align:right;">Total Tagihan</th>
+            <th style="padding:10px; text-align:right;">Dana Diterima</th>
           </tr>
         </thead>
         <tbody>
           ${methodOrders
-            .map(
-              (o) => `
+            .map((o) => {
+              const paid = getOrderPaidAmount(o);
+              const statusLabel =
+                o.paymentStatus === 'DP'
+                  ? `DP (Sisa Rp ${(Number(o.remainingAmount) || 0).toLocaleString('id-ID')})`
+                  : o.paymentStatus === 'Belum Bayar'
+                  ? 'Belum Bayar'
+                  : 'Lunas';
+              const deadlineInfo = o.deadlineAt
+                ? `<br/><small style="color:#b45309;">Deadline: ${formatDeadlineDateTime(o.deadlineAt)}</small>`
+                : '';
+              return `
             <tr>
               <td style="padding:8px; font-weight:bold; color:#dc2626;">${o.id}</td>
               <td style="padding:8px;">${new Date(o.date).toLocaleDateString('id-ID')} ${new Date(o.date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
               <td style="padding:8px; font-weight:bold;">${o.customerName}</td>
-              <td style="padding:8px;">${o.address}</td>
+              <td style="padding:8px;">${o.address}${deadlineInfo}</td>
               <td style="padding:8px;">${(o.items || []).map((i) => `${i.qty}x ${i.name} ${i.note ? '[' + i.note + ']' : ''}`).join(', ')}</td>
+              <td style="padding:8px; font-weight:bold;">${statusLabel}</td>
               <td style="padding:8px; text-align:right; color:#ef4444;">${o.discountAmount ? 'Rp ' + o.discountAmount.toLocaleString('id-ID') : '-'}</td>
-              <td style="padding:8px; text-align:right; font-weight:bold; color:#10b981;">Rp ${o.total.toLocaleString('id-ID')}</td>
+              <td style="padding:8px; text-align:right;">Rp ${o.total.toLocaleString('id-ID')}</td>
+              <td style="padding:8px; text-align:right; font-weight:bold; color:#10b981;">Rp ${paid.toLocaleString('id-ID')}</td>
             </tr>
-          `
-            )
+          `;
+            })
             .join('')}
           <tr style="background-color:#f8fafc; font-weight:bold;">
-            <td colspan="6" style="padding:10px; text-align:right;">TOTAL PEMBAYARAN ${method.toUpperCase()}:</td>
+            <td colspan="8" style="padding:10px; text-align:right;">TOTAL DANA DITERIMA (${method.toUpperCase()}):</td>
             <td style="padding:10px; text-align:right; color:#10b981; font-size:14px;">Rp ${methodTotal.toLocaleString('id-ID')}</td>
           </tr>
         </tbody>
       </table>
     `;
   });
+
+  const grandReceived = ordersToExport.reduce(
+    (s, o) => s + getOrderPaidAmount(o),
+    0
+  );
 
   const excelTemplate = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -66,7 +92,7 @@ export const exportOrdersToExcel = ({
       <hr style="border:1px solid #e2e8f0; margin:15px 0;"/>
       <div style="margin-bottom:20px; font-size:14px;">
         <span style="background-color:#dcfce7; color:#15803d; padding:8px 12px; font-weight:bold; border-radius:6px; display:inline-block;">
-          TOTAL OMSET: Rp ${ordersToExport.reduce((s, o) => s + o.total, 0).toLocaleString('id-ID')}
+          TOTAL PENDAPATAN DITERIMA: Rp ${grandReceived.toLocaleString('id-ID')}
         </span>
         &nbsp;&nbsp;
         <span style="background-color:#f1f5f9; color:#334155; padding:8px 12px; font-weight:bold; border-radius:6px; display:inline-block;">

@@ -1,9 +1,11 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { supabase } from './supabase';
 import Login from './Login';
 import Header from './components/Header';
 import KasirTab from './components/KasirTab';
+import PesananTab from './components/PesananTab';
 import RiwayatTab from './components/RiwayatTab';
 import MenuTab from './components/MenuTab';
 import LaporanTab from './components/LaporanTab';
@@ -13,6 +15,7 @@ import {
   MenuFormModal,
   SettingsModal,
   ConfirmResetModal,
+  SettlementModal,
   PdfReportModal,
 } from './components/Modals';
 import { getTodayFormattedDate } from './utils/formatters';
@@ -30,23 +33,45 @@ import {
   applyThemeToDocument,
 } from './utils/theme';
 
-const VALID_TABS = ['pos', 'riwayat', 'menu', 'laporan'];
+const VALID_TABS = ['pos', 'pesanan', 'riwayat', 'menu', 'laporan'];
 
-const mapOrderRow = (o) => ({
-  id: o.id,
-  date: o.date,
-  customerName: o.customer_name,
-  address: o.address,
-  items: o.items || [],
-  subTotal: Number(o.sub_total) || 0,
-  discountAmount: Number(o.discount_amount) || 0,
-  extraCharge: Number(o.extra_charge) || 0,
-  total: Number(o.total) || 0,
-  method: o.method,
-  cashGiven: Number(o.cash_given) || 0,
-  kembalian: Number(o.kembalian) || 0,
-  status: o.status,
-});
+const mapOrderRow = (o) => {
+  const total = Number(o.total) || 0;
+  const paymentStatus = o.payment_status || 'Lunas';
+  const dpAmount =
+    o.dp_amount !== null && o.dp_amount !== undefined
+      ? Number(o.dp_amount) || 0
+      : paymentStatus === 'Belum Bayar'
+      ? 0
+      : total;
+  const remainingAmount =
+    o.remaining_amount !== null && o.remaining_amount !== undefined
+      ? Number(o.remaining_amount) || 0
+      : paymentStatus === 'Belum Bayar'
+      ? total
+      : 0;
+
+  return {
+    id: o.id,
+    date: o.date,
+    customerName: o.customer_name,
+    address: o.address,
+    items: o.items || [],
+    subTotal: Number(o.sub_total) || 0,
+    discountAmount: Number(o.discount_amount) || 0,
+    extraCharge: Number(o.extra_charge) || 0,
+    total,
+    method: o.method,
+    cashGiven: Number(o.cash_given) || 0,
+    kembalian: Number(o.kembalian) || 0,
+    status: o.status,
+    deadlineAt: o.deadline_at || null,
+    paymentStatus,
+    dpAmount,
+    remainingAmount,
+    orderStatus: o.order_status || 'completed',
+  };
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState(() => {
@@ -69,12 +94,72 @@ export default function App() {
     setTheme((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleToggleThemeMode = useCallback(() => {
-    setTheme((prev) => ({
-      ...prev,
-      mode: prev.mode === 'dark' ? 'light' : 'dark',
-    }));
-  }, []);
+  const handleToggleThemeMode = useCallback(
+    (event) => {
+      const nextTheme = {
+        ...theme,
+        mode: theme.mode === 'dark' ? 'light' : 'dark',
+      };
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (
+        typeof document === 'undefined' ||
+        typeof document.startViewTransition !== 'function' ||
+        prefersReducedMotion
+      ) {
+        applyThemeToDocument(nextTheme);
+        setTheme(nextTheme);
+        return;
+      }
+
+      let x = window.innerWidth / 2;
+      let y = window.innerHeight / 2;
+      if (event) {
+        if (event.clientX > 0 || event.clientY > 0) {
+          x = event.clientX;
+          y = event.clientY;
+        } else if (event.currentTarget) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          x = rect.left + rect.width / 2;
+          y = rect.top + rect.height / 2;
+        }
+      }
+
+      const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+
+      const transition = document.startViewTransition(() => {
+        applyThemeToDocument(nextTheme);
+        flushSync(() => {
+          setTheme(nextTheme);
+        });
+      });
+
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 500,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            }
+          );
+        })
+        .catch(() => {});
+    },
+    [theme]
+  );
 
   const [currentUser, setCurrentUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -336,14 +421,20 @@ export default function App() {
   const [customerName, setCustomerName] = useState('');
   const [orderType, setOrderType] = useState('Di Tempat');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deadlineAt, setDeadlineAt] = useState('');
   const [discountType, setDiscountType] = useState('rp');
   const [discountValue, setDiscountValue] = useState(0);
 
-  // --- STATE CHECKOUT & DUAL-TAB RECEIPT MODAL ---
+  // --- STATE CHECKOUT, PELUNASAN & DUAL-TAB RECEIPT MODAL ---
   const [showCheckout, setShowCheckout] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('Tunai');
   const [cashGiven, setCashGiven] = useState(0);
+  const [preOrderPaymentOption, setPreOrderPaymentOption] = useState('Lunas');
+  const [dpAmount, setDpAmount] = useState(0);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const [settlementOrder, setSettlementOrder] = useState(null);
+  const [submittingSettlement, setSubmittingSettlement] = useState(false);
 
   const [receiptModalOrder, setReceiptModalOrder] = useState(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
@@ -442,6 +533,7 @@ export default function App() {
     setCart([]);
     setCustomerName('');
     setDeliveryAddress('');
+    setDeadlineAt('');
     setDiscountValue(0);
   };
 
@@ -464,8 +556,25 @@ export default function App() {
   }, [subTotal, discountType, discountValue]);
 
   const totalTagihan = Math.max(0, subTotal - calculatedDiscount);
-  const kembalian = cashGiven - totalTagihan;
-  const isCashSufficient = paymentMethod !== 'Tunai' || cashGiven >= totalTagihan;
+  const dpNum = Math.max(0, Number(dpAmount) || 0);
+  const checkoutDueNow =
+    orderType === 'Pesanan'
+      ? preOrderPaymentOption === 'Belum Bayar'
+        ? 0
+        : preOrderPaymentOption === 'DP'
+        ? dpNum
+        : totalTagihan
+      : totalTagihan;
+  const kembalian = cashGiven - checkoutDueNow;
+  const isCashSufficient =
+    (orderType === 'Pesanan' && preOrderPaymentOption === 'Belum Bayar') ||
+    paymentMethod !== 'Tunai' ||
+    cashGiven >= checkoutDueNow;
+
+  const activePreOrderCount = useMemo(
+    () => orders.filter((o) => o.orderStatus === 'active').length,
+    [orders]
+  );
 
   const filteredMenus = useMemo(() => {
     const q = menuSearchQuery.toLowerCase().trim();
@@ -477,42 +586,80 @@ export default function App() {
     });
   }, [menus, selectedCategoryTab, menuSearchQuery]);
 
-  // --- CHECKOUT HANDLER ---
-  const handleOpenCheckout = () => {
-    if (orderType === 'Delivery') {
-      if (!customerName.trim() && !deliveryAddress.trim()) {
+  // --- CHECKOUT & PESANAN VALIDATION ---
+  const validateOrderFormBeforeCheckout = () => {
+    if (orderType === 'Delivery' || orderType === 'Pesanan') {
+      const trimmedName = customerName.trim();
+      const isNameValid =
+        Boolean(trimmedName) && trimmedName.toLowerCase() !== 'pelanggan';
+      const isAddressValid = Boolean(deliveryAddress.trim());
+
+      if (!isNameValid && !isAddressValid) {
         showToast(
-          'Mohon isi nama pemesan dan alamat tujuan untuk pesanan Delivery.',
+          `Mohon isi nama pemesan (selain "Pelanggan") dan alamat untuk metode ${orderType}.`,
           'error'
         );
-        return;
+        return false;
       }
-      if (!customerName.trim()) {
-        showToast('Mohon isi nama pemesan untuk pesanan Delivery.', 'error');
-        return;
+      if (!isNameValid) {
+        showToast(
+          `Nama pemesan wajib diisi (tidak boleh kosong atau "Pelanggan") untuk ${orderType}.`,
+          'error'
+        );
+        return false;
       }
-      if (!deliveryAddress.trim()) {
-        showToast('Mohon isi alamat tujuan untuk pesanan Delivery.', 'error');
-        return;
+      if (!isAddressValid) {
+        showToast(
+          `Alamat wajib diisi untuk metode ${orderType}.`,
+          'error'
+        );
+        return false;
       }
     }
+
+    if (orderType === 'Pesanan') {
+      if (!deadlineAt) {
+        showToast(
+          'Mohon tentukan Tanggal & Jam Deadline untuk Pesanan.',
+          'error'
+        );
+        return false;
+      }
+      if (Number.isNaN(new Date(deadlineAt).getTime())) {
+        showToast('Format Tanggal & Jam Deadline tidak valid.', 'error');
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  // --- CHECKOUT HANDLER ---
+  const handleOpenCheckout = () => {
+    if (!validateOrderFormBeforeCheckout()) return;
+    setPreOrderPaymentOption('Lunas');
+    setDpAmount(0);
     setPaymentMethod('Tunai');
     setCashGiven(totalTagihan);
     setShowCheckout(true);
   };
 
   const handleConfirmPay = async () => {
-    if (!isCashSufficient || cart.length === 0 || submittingOrder) return;
-    if (
-      orderType === 'Delivery' &&
-      (!customerName.trim() || !deliveryAddress.trim())
-    ) {
-      showToast(
-        'Nama pemesan dan alamat tujuan wajib diisi untuk pesanan Delivery.',
-        'error'
-      );
-      return;
+    if (cart.length === 0 || submittingOrder) return;
+    if (!validateOrderFormBeforeCheckout()) return;
+
+    const isPreOrderMode = orderType === 'Pesanan';
+    if (isPreOrderMode && preOrderPaymentOption === 'DP') {
+      if (dpNum <= 0 || dpNum >= totalTagihan) {
+        showToast(
+          'Nominal DP harus lebih besar dari Rp 0 dan kurang dari total tagihan.',
+          'error'
+        );
+        return;
+      }
     }
+    if (!isCashSufficient) return;
+
     setSubmittingOrder(true);
 
     const nextNum =
@@ -523,9 +670,40 @@ export default function App() {
 
     const finalCustomerName = customerName.trim() || 'Pelanggan';
     const finalAddress =
-      orderType === 'Delivery'
-        ? `Delivery - ${deliveryAddress.trim()}`
+      orderType === 'Delivery' || orderType === 'Pesanan'
+        ? `${orderType} - ${deliveryAddress.trim()}`
         : orderType;
+
+    const finalPaymentStatus = isPreOrderMode ? preOrderPaymentOption : 'Lunas';
+    const finalDpAmount =
+      finalPaymentStatus === 'Lunas'
+        ? totalTagihan
+        : finalPaymentStatus === 'DP'
+        ? dpNum
+        : 0;
+    const finalRemainingAmount =
+      finalPaymentStatus === 'Lunas'
+        ? 0
+        : finalPaymentStatus === 'DP'
+        ? Math.max(0, totalTagihan - dpNum)
+        : totalTagihan;
+    const finalMethod =
+      finalPaymentStatus === 'Belum Bayar' ? 'Bayar Nanti' : paymentMethod;
+    const finalCashGiven =
+      finalPaymentStatus === 'Belum Bayar'
+        ? 0
+        : paymentMethod === 'Tunai'
+        ? cashGiven
+        : finalDpAmount;
+    const finalKembalian =
+      finalPaymentStatus === 'Belum Bayar'
+        ? 0
+        : paymentMethod === 'Tunai'
+        ? Math.max(0, cashGiven - finalDpAmount)
+        : 0;
+    const finalOrderStatus = isPreOrderMode ? 'active' : 'completed';
+    const finalDeadlineAt =
+      isPreOrderMode && deadlineAt ? new Date(deadlineAt).toISOString() : null;
 
     const newOrder = {
       id: `ORD-${nextNum}`,
@@ -544,10 +722,15 @@ export default function App() {
       discountAmount: calculatedDiscount,
       extraCharge: 0,
       total: totalTagihan,
-      method: paymentMethod,
-      cashGiven: paymentMethod === 'Tunai' ? cashGiven : totalTagihan,
-      kembalian: paymentMethod === 'Tunai' ? Math.max(0, kembalian) : 0,
+      method: finalMethod,
+      cashGiven: finalCashGiven,
+      kembalian: finalKembalian,
       status: 'Masuk',
+      deadlineAt: finalDeadlineAt,
+      paymentStatus: finalPaymentStatus,
+      dpAmount: finalDpAmount,
+      remainingAmount: finalRemainingAmount,
+      orderStatus: finalOrderStatus,
     };
 
     const { error } = await supabase.from('orders').insert({
@@ -564,6 +747,11 @@ export default function App() {
       cash_given: newOrder.cashGiven,
       kembalian: newOrder.kembalian,
       status: newOrder.status,
+      deadline_at: newOrder.deadlineAt,
+      payment_status: newOrder.paymentStatus,
+      dp_amount: newOrder.dpAmount,
+      remaining_amount: newOrder.remainingAmount,
+      order_status: newOrder.orderStatus,
     });
 
     setSubmittingOrder(false);
@@ -578,13 +766,95 @@ export default function App() {
     setCart([]);
     setCustomerName('');
     setDeliveryAddress('');
+    setDeadlineAt('');
     setDiscountValue(0);
     setCashGiven(0);
+    setDpAmount(0);
+    setPreOrderPaymentOption('Lunas');
 
     setReceiptModalOrder(newOrder);
     setActiveReceiptTab('kasir');
     setShowReceiptModal(true);
-    showToast(`Transaksi ${newOrder.id} berhasil disimpan`, 'success');
+    showToast(
+      isPreOrderMode
+        ? `Pesanan ${newOrder.id} masuk ke antrean Pesanan Aktif`
+        : `Transaksi ${newOrder.id} berhasil disimpan`,
+      'success'
+    );
+  };
+
+  const handleConfirmSettlement = async (
+    order,
+    { method, cashGiven: settleCash }
+  ) => {
+    if (!order || submittingSettlement) return;
+    setSubmittingSettlement(true);
+
+    const remaining = Math.max(
+      0,
+      Number(order.remainingAmount ?? order.total) || 0
+    );
+    const finalCashGiven = method === 'Tunai' ? settleCash : remaining;
+    const finalKembalian =
+      method === 'Tunai' ? Math.max(0, settleCash - remaining) : 0;
+
+    const { error } = await supabase
+      .from('orders')
+      .update({
+        payment_status: 'Lunas',
+        dp_amount: order.total,
+        remaining_amount: 0,
+        method,
+        cash_given: finalCashGiven,
+        kembalian: finalKembalian,
+      })
+      .eq('id', order.id);
+
+    setSubmittingSettlement(false);
+
+    if (error) {
+      showToast('Gagal memproses pelunasan: ' + error.message, 'error');
+      return;
+    }
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              paymentStatus: 'Lunas',
+              dpAmount: o.total,
+              remainingAmount: 0,
+              method,
+              cashGiven: finalCashGiven,
+              kembalian: finalKembalian,
+            }
+          : o
+      )
+    );
+    setSettlementOrder(null);
+    showToast(`Pelunasan pesanan ${order.id} berhasil disimpan.`, 'success');
+  };
+
+  const executeCompletePreOrder = async (orderId) => {
+    if (!orderId) return;
+    const { error } = await supabase
+      .from('orders')
+      .update({ order_status: 'completed' })
+      .eq('id', orderId);
+
+    if (error) {
+      showToast('Gagal menandai pesanan selesai: ' + error.message, 'error');
+      return;
+    }
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, orderStatus: 'completed' } : o
+      )
+    );
+    setResetModalConfig({ isOpen: false, type: '', payload: null });
+    showToast(`Pesanan ${orderId} ditandai selesai.`, 'success');
   };
 
   const handleOpenReceiptFromHistory = (order, initialTab = 'kasir') => {
@@ -776,6 +1046,7 @@ export default function App() {
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        activePreOrderCount={activePreOrderCount}
         settings={settings}
         theme={theme}
         onToggleThemeMode={handleToggleThemeMode}
@@ -809,6 +1080,8 @@ export default function App() {
             setOrderType={setOrderType}
             deliveryAddress={deliveryAddress}
             setDeliveryAddress={setDeliveryAddress}
+            deadlineAt={deadlineAt}
+            setDeadlineAt={setDeadlineAt}
             discountType={discountType}
             setDiscountType={setDiscountType}
             discountValue={discountValue}
@@ -818,6 +1091,21 @@ export default function App() {
             totalTagihan={totalTagihan}
             onOpenCheckout={handleOpenCheckout}
             theme={theme}
+          />
+        )}
+
+        {activeTab === 'pesanan' && (
+          <PesananTab
+            orders={orders}
+            onOpenSettlement={(order) => setSettlementOrder(order)}
+            onOpenReceiptModal={handleOpenReceiptFromHistory}
+            onRequestCompleteOrder={(order) =>
+              setResetModalConfig({
+                isOpen: true,
+                type: 'complete_order',
+                payload: order,
+              })
+            }
           />
         )}
 
@@ -877,6 +1165,7 @@ export default function App() {
         customerName={customerName}
         orderType={orderType}
         deliveryAddress={deliveryAddress}
+        deadlineAt={deadlineAt}
         totalTagihan={totalTagihan}
         calculatedDiscount={calculatedDiscount}
         paymentMethod={paymentMethod}
@@ -885,9 +1174,22 @@ export default function App() {
         setCashGiven={setCashGiven}
         kembalian={kembalian}
         isCashSufficient={isCashSufficient}
+        preOrderPaymentOption={preOrderPaymentOption}
+        setPreOrderPaymentOption={setPreOrderPaymentOption}
+        dpAmount={dpAmount}
+        setDpAmount={setDpAmount}
         settings={settings}
         submittingOrder={submittingOrder}
         onConfirmPay={handleConfirmPay}
+      />
+
+      <SettlementModal
+        isOpen={Boolean(settlementOrder)}
+        order={settlementOrder}
+        settings={settings}
+        submitting={submittingSettlement}
+        onClose={() => setSettlementOrder(null)}
+        onConfirmSettlement={handleConfirmSettlement}
       />
 
       <UnifiedReceiptModal
@@ -948,6 +1250,8 @@ export default function App() {
             ? executeFactoryReset
             : resetModalConfig.type === 'transactions'
             ? executeClearTransactions
+            : resetModalConfig.type === 'complete_order'
+            ? () => executeCompletePreOrder(resetModalConfig.payload?.id)
             : () => executeDeleteSingleOrder(resetModalConfig.payload?.id)
         }
       />

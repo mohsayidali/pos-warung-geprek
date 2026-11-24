@@ -13,6 +13,7 @@ import {
   formatIDR,
   formatDateInput,
   formatDisplayDateShort,
+  getOrderPaidAmount,
 } from '../utils/formatters';
 import { RevenueBarChart, PeakHourBarChart } from './Charts';
 
@@ -96,7 +97,7 @@ export default function LaporanTab({
   }, [orders, startStr, endStr, reportPaymentFilter]);
 
   const totalRevenue = useMemo(
-    () => activeOrders.reduce((sum, o) => sum + o.total, 0),
+    () => activeOrders.reduce((sum, o) => sum + getOrderPaidAmount(o), 0),
     [activeOrders]
   );
 
@@ -125,7 +126,7 @@ export default function LaporanTab({
       }
       activeOrders.forEach((o) => {
         const hour = new Date(o.date).getHours();
-        buckets[hour] = (buckets[hour] || 0) + o.total;
+        buckets[hour] = (buckets[hour] || 0) + getOrderPaidAmount(o);
       });
       return Object.keys(buckets)
         .map(Number)
@@ -139,7 +140,7 @@ export default function LaporanTab({
     const dateTotals = {};
     activeOrders.forEach((o) => {
       const ds = formatDateInput(new Date(o.date));
-      dateTotals[ds] = (dateTotals[ds] || 0) + o.total;
+      dateTotals[ds] = (dateTotals[ds] || 0) + getOrderPaidAmount(o);
     });
 
     const days = [];
@@ -225,11 +226,14 @@ export default function LaporanTab({
       { key: 'Transfer', label: 'Transfer', colorClass: 'bg-orange-500' },
     ];
 
-    const grandTotal = activeOrders.reduce((s, o) => s + o.total, 0);
+    const grandTotal = activeOrders.reduce(
+      (s, o) => s + getOrderPaidAmount(o),
+      0
+    );
 
     return methods.map((m) => {
       const mOrders = activeOrders.filter((o) => o.method === m.key);
-      const amount = mOrders.reduce((s, o) => s + o.total, 0);
+      const amount = mOrders.reduce((s, o) => s + getOrderPaidAmount(o), 0);
       const pct = grandTotal > 0 ? Math.round((amount / grandTotal) * 100) : 0;
       return {
         ...m,
@@ -301,6 +305,7 @@ export default function LaporanTab({
             <option value="Tunai">Tunai</option>
             <option value="QRIS">QRIS</option>
             <option value="Transfer">Transfer</option>
+            <option value="Bayar Nanti">Bayar Nanti</option>
           </select>
 
           <button

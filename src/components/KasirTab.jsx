@@ -11,6 +11,7 @@ import {
   Utensils,
   ChevronUp,
   MapPin,
+  CalendarClock,
 } from 'lucide-react';
 import { formatIDR, isImageSource } from '../utils/formatters';
 
@@ -215,6 +216,8 @@ export default function KasirTab({
   setOrderType,
   deliveryAddress,
   setDeliveryAddress,
+  deadlineAt,
+  setDeadlineAt,
   discountType,
   setDiscountType,
   discountValue,
@@ -240,11 +243,19 @@ export default function KasirTab({
     0
   );
 
-  const isDeliveryMissingName =
-    orderType === 'Delivery' && !customerName.trim();
-  const isDeliveryMissingAddress =
-    orderType === 'Delivery' && !deliveryAddress.trim();
-  const isDeliveryIncomplete = isDeliveryMissingName || isDeliveryMissingAddress;
+  const requiresCustomerAndAddress =
+    orderType === 'Delivery' || orderType === 'Pesanan';
+  const trimmedName = customerName.trim();
+  const isMissingName =
+    requiresCustomerAndAddress &&
+    (!trimmedName || trimmedName.toLowerCase() === 'pelanggan');
+  const isMissingAddress =
+    requiresCustomerAndAddress && !deliveryAddress.trim();
+  const isMissingDeadline =
+    orderType === 'Pesanan' &&
+    (!deadlineAt || Number.isNaN(new Date(deadlineAt).getTime()));
+  const isOrderFormIncomplete =
+    isMissingName || isMissingAddress || isMissingDeadline;
 
   const showMenuImages = theme?.showMenuImages !== false;
   const density = theme?.density || 'normal';
@@ -301,22 +312,24 @@ export default function KasirTab({
         <div>
           <label
             className={`text-[11px] block mb-0.5 ${
-              orderType === 'Delivery'
+              requiresCustomerAndAddress
                 ? 'font-bold text-[var(--accent-text)]'
                 : 'font-semibold text-slate-600 dark:text-zinc-400'
             }`}
           >
-            {orderType === 'Delivery' ? 'Nama Pemesan *' : 'Nama Pemesan'}
+            {requiresCustomerAndAddress ? 'Nama Pemesan *' : 'Nama Pemesan'}
           </label>
           <input
             type="text"
             placeholder={
-              orderType === 'Delivery' ? 'Wajib diisi (Delivery)' : 'Pelanggan'
+              requiresCustomerAndAddress
+                ? `Wajib diisi (${orderType})`
+                : 'Pelanggan'
             }
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             className={`w-full px-2.5 py-1.5 text-xs font-medium rounded-lg border outline-none ${
-              isDeliveryMissingName
+              isMissingName
                 ? 'border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)]'
                 : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)]'
             }`}
@@ -365,9 +378,9 @@ export default function KasirTab({
         </div>
       </div>
 
-      {/* Pilihan Tipe Pesanan 3 Opsi: Di Tempat / Bungkus / Delivery */}
-      <div className="grid grid-cols-3 gap-1.5">
-        {['Di Tempat', 'Bungkus', 'Delivery'].map((type) => {
+      {/* Pilihan Tipe Pesanan Grid 2x2: Baris 1 (Di Tempat | Bungkus), Baris 2 (Delivery | Pesanan) */}
+      <div className="grid grid-cols-2 gap-1.5">
+        {['Di Tempat', 'Bungkus', 'Delivery', 'Pesanan'].map((type) => {
           const active = orderType === type;
           return (
             <button
@@ -386,20 +399,48 @@ export default function KasirTab({
         })}
       </div>
 
-      {/* Alamat Tujuan Wajib saat Delivery */}
-      {orderType === 'Delivery' && (
+      {/* Input Tanggal & Jam Deadline Wajib saat Pesanan (Pre-Order) */}
+      {orderType === 'Pesanan' && (
+        <div>
+          <label className="text-[11px] font-bold text-[var(--accent-text)] flex items-center gap-1 mb-0.5">
+            <CalendarClock size={11} />
+            <span>Tanggal &amp; Jam Deadline *</span>
+          </label>
+          <input
+            type="datetime-local"
+            value={deadlineAt}
+            onChange={(e) => setDeadlineAt(e.target.value)}
+            className={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border outline-none tabular-nums ${
+              isMissingDeadline
+                ? 'border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)]'
+                : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)]'
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Alamat Wajib saat Delivery atau Pesanan */}
+      {requiresCustomerAndAddress && (
         <div>
           <label className="text-[11px] font-bold text-[var(--accent-text)] flex items-center gap-1 mb-0.5">
             <MapPin size={11} />
-            <span>Alamat Tujuan *</span>
+            <span>
+              {orderType === 'Pesanan'
+                ? 'Alamat / Lokasi Pengambilan *'
+                : 'Alamat Tujuan *'}
+            </span>
           </label>
           <input
             type="text"
             value={deliveryAddress}
             onChange={(e) => setDeliveryAddress(e.target.value)}
-            placeholder="Wajib diisi: Jl. / No. Rumah / Patokan"
+            placeholder={
+              orderType === 'Pesanan'
+                ? 'Wajib diisi: Alamat pemesan / ambil di warung'
+                : 'Wajib diisi: Jl. / No. Rumah / Patokan'
+            }
             className={`w-full px-2.5 py-1.5 text-xs font-medium rounded-lg border outline-none ${
-              isDeliveryMissingAddress
+              isMissingAddress
                 ? 'border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)]'
                 : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)]'
             }`}
@@ -429,19 +470,19 @@ export default function KasirTab({
 
       <button
         type="button"
-        disabled={cart.length === 0 || isDeliveryIncomplete}
+        disabled={cart.length === 0 || isOrderFormIncomplete}
         onClick={() => {
           setIsMobileCartOpen(false);
           onOpenCheckout();
         }}
         className="w-full py-2.5 px-4 theme-ctrl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-600 text-white text-sm font-bold transition-colors cursor-pointer disabled:cursor-not-allowed min-h-[44px]"
       >
-        {cart.length > 0 && isDeliveryMissingName && isDeliveryMissingAddress
-          ? 'Isi Nama & Alamat Delivery'
-          : cart.length > 0 && isDeliveryMissingName
-          ? 'Isi Nama Pemesan Dahulu'
-          : cart.length > 0 && isDeliveryMissingAddress
-          ? 'Isi Alamat Delivery Dahulu'
+        {cart.length > 0 && isMissingName
+          ? `Isi Nama Pemesan (${orderType})`
+          : cart.length > 0 && isMissingDeadline
+          ? 'Isi Tanggal & Jam Deadline'
+          : cart.length > 0 && isMissingAddress
+          ? `Isi Alamat (${orderType})`
           : 'Bayar Sekarang'}
       </button>
     </div>

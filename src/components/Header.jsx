@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ShoppingCart,
+  ClipboardList,
   History,
   UtensilsCrossed,
   BarChart2,
@@ -15,6 +16,7 @@ import { isImageSource } from '../utils/formatters';
 
 const NAV_TABS = [
   { id: 'pos', label: 'Kasir', icon: ShoppingCart },
+  { id: 'pesanan', label: 'Pesanan', icon: ClipboardList },
   { id: 'riwayat', label: 'Riwayat', icon: History },
   { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
   { id: 'laporan', label: 'Laporan', icon: BarChart2 },
@@ -60,6 +62,7 @@ function StoreLogo({ profilePic, storeName }) {
 export default function Header({
   activeTab,
   setActiveTab,
+  activePreOrderCount = 0,
   settings,
   theme,
   onToggleThemeMode,
@@ -162,12 +165,13 @@ export default function Header({
               {NAV_TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
+                const showBadge = tab.id === 'pesanan' && activePreOrderCount > 0;
                 return (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 px-3.5 lg:px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 lg:px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
                         ? isAccentHeader
                           ? 'bg-white text-slate-900 shadow-sm'
@@ -181,6 +185,19 @@ export default function Header({
                   >
                     <Icon size={14} />
                     <span>{tab.label}</span>
+                    {showBadge && (
+                      <span
+                        className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums ${
+                          isActive
+                            ? isAccentHeader
+                              ? 'bg-[var(--accent)] text-white'
+                              : 'bg-white text-slate-900'
+                            : 'bg-[var(--accent)] text-white'
+                        }`}
+                      >
+                        {activePreOrderCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -223,16 +240,33 @@ export default function Header({
 
               <button
                 type="button"
-                onClick={onToggleThemeMode}
+                onClick={(e) => onToggleThemeMode(e)}
                 title={
                   theme?.mode === 'dark'
                     ? 'Ganti ke Mode Terang'
                     : 'Ganti ke Mode Gelap'
                 }
                 aria-label="Ganti Mode Gelap / Terang"
-                className={`min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 p-2 rounded-xl border transition-colors flex items-center justify-center cursor-pointer ${utilBtnClass}`}
+                className={`relative min-w-[40px] min-h-[40px] sm:min-w-[34px] sm:min-h-[34px] p-2 rounded-xl border transition-colors active:scale-90 flex items-center justify-center cursor-pointer overflow-hidden ${utilBtnClass}`}
               >
-                {theme?.mode === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+                <span className="relative w-4 h-4 flex items-center justify-center">
+                  <Sun
+                    size={16}
+                    className={`absolute transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                      theme?.mode === 'dark'
+                        ? 'opacity-100 rotate-0 scale-100'
+                        : 'opacity-0 -rotate-180 scale-0'
+                    }`}
+                  />
+                  <Moon
+                    size={16}
+                    className={`absolute transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                      theme?.mode === 'dark'
+                        ? 'opacity-0 rotate-180 scale-0'
+                        : 'opacity-100 rotate-0 scale-100'
+                    }`}
+                  />
+                </span>
               </button>
 
               <button
@@ -249,13 +283,14 @@ export default function Header({
         </div>
       </header>
 
-      {/* Mobile Bottom Nav (< md) - Docked rapi dengan safe-area bottom & target sentuh 44px+ */}
+      {/* Mobile Bottom Nav (< md) - 5 Tab Proporsional dengan Safe-Area & Target Sentuh 44px+ */}
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t backdrop-blur-md px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 shadow-lg ${mobileNavShellClass}`}
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t backdrop-blur-md px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 shadow-lg ${mobileNavShellClass}`}
       >
         {NAV_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
+          const showBadge = tab.id === 'pesanan' && activePreOrderCount > 0;
           return (
             <button
               key={tab.id}
@@ -273,8 +308,21 @@ export default function Header({
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
-              <Icon size={17} />
-              <span>{tab.label}</span>
+              <span className="relative inline-flex items-center justify-center">
+                <Icon size={17} />
+                {showBadge && (
+                  <span
+                    className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center tabular-nums shadow-xs ${
+                      isActive && !isAccentHeader
+                        ? 'bg-white text-slate-900'
+                        : 'bg-[var(--accent)] text-white border border-black/15'
+                    }`}
+                  >
+                    {activePreOrderCount}
+                  </span>
+                )}
+              </span>
+              <span className="truncate max-w-full px-0.5">{tab.label}</span>
             </button>
           );
         })}

@@ -25,8 +25,15 @@ import {
   Check,
   RotateCcw,
   Save,
+  CalendarClock,
 } from 'lucide-react';
-import { formatIDR, isImageSource } from '../utils/formatters';
+import {
+  formatIDR,
+  isImageSource,
+  formatDeadlineDateTime,
+  getOrderPaidAmount,
+  isPreOrder,
+} from '../utils/formatters';
 import { THEME_PRESETS } from '../utils/theme';
 
 /* 1. MODAL PEMBAYARAN (CHECKOUT) */
@@ -36,6 +43,7 @@ export function CheckoutModal({
   customerName,
   orderType,
   deliveryAddress,
+  deadlineAt,
   totalTagihan,
   calculatedDiscount,
   paymentMethod,
@@ -44,19 +52,51 @@ export function CheckoutModal({
   setCashGiven,
   kembalian,
   isCashSufficient,
+  preOrderPaymentOption,
+  setPreOrderPaymentOption,
+  dpAmount,
+  setDpAmount,
   settings,
   submittingOrder,
   onConfirmPay,
 }) {
   if (!isOpen) return null;
 
+  const isPreOrderMode = orderType === 'Pesanan';
   const orderTypeDisplay =
-    orderType === 'Delivery' && deliveryAddress?.trim()
-      ? `Delivery - ${deliveryAddress.trim()}`
+    (orderType === 'Delivery' || orderType === 'Pesanan') &&
+    deliveryAddress?.trim()
+      ? `${orderType} - ${deliveryAddress.trim()}`
       : orderType;
 
+  const dpNum = Math.max(0, Number(dpAmount) || 0);
+  const isDpAmountValid = dpNum > 0 && dpNum < totalTagihan;
+  const remainingBill = Math.max(0, totalTagihan - dpNum);
+
+  const amountDueNow = isPreOrderMode
+    ? preOrderPaymentOption === 'Belum Bayar'
+      ? 0
+      : preOrderPaymentOption === 'DP'
+      ? dpNum
+      : totalTagihan
+    : totalTagihan;
+
+  const canConfirm = isPreOrderMode
+    ? preOrderPaymentOption === 'Belum Bayar'
+      ? !submittingOrder
+      : preOrderPaymentOption === 'DP'
+      ? isDpAmountValid && isCashSufficient && !submittingOrder
+      : isCashSufficient && !submittingOrder
+    : isCashSufficient && !submittingOrder;
+
   const quickNominals = [
-    { label: 'Uang Pas', value: totalTagihan },
+    {
+      label:
+        isPreOrderMode && preOrderPaymentOption === 'DP'
+          ? 'Uang Pas DP'
+          : 'Uang Pas',
+      value: amountDueNow,
+    },
     { label: 'Rp 20.000', value: 20000 },
     { label: 'Rp 50.000', value: 50000 },
     { label: 'Rp 100.000', value: 100000 },
@@ -83,6 +123,42 @@ export function CheckoutModal({
     },
   ];
 
+  const preOrderOptions = [
+    {
+      id: 'Lunas',
+      title: 'Lunas',
+      desc: 'Bayar penuh di awal',
+    },
+    {
+      id: 'DP',
+      title: 'DP (Uang Muka)',
+      desc: 'Bayar sebagian dulu',
+    },
+    {
+      id: 'Belum Bayar',
+      title: 'Bayar Nanti',
+      desc: 'Bayar saat ambil',
+    },
+  ];
+
+  const handleSelectPreOrderOption = (optId) => {
+    setPreOrderPaymentOption(optId);
+    if (optId === 'Lunas') {
+      setCashGiven(totalTagihan);
+    } else if (optId === 'DP') {
+      const suggestedDp =
+        dpNum > 0 && dpNum < totalTagihan
+          ? dpNum
+          : totalTagihan >= 2000
+          ? Math.round((totalTagihan * 0.5) / 1000) * 1000
+          : Math.max(1, Math.floor(totalTagihan / 2));
+      setDpAmount(suggestedDp);
+      setCashGiven(suggestedDp);
+    } else {
+      setCashGiven(0);
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
       <div className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] border border-slate-200 dark:border-zinc-800">
@@ -106,141 +182,277 @@ export function CheckoutModal({
               Sudah termasuk diskon -{formatIDR(calculatedDiscount)}
             </p>
           )}
+          {isPreOrderMode && deadlineAt && (
+            <p className="text-center text-[11px] font-semibold text-amber-300 mt-1 flex items-center justify-center gap-1">
+              <CalendarClock size={12} />
+              <span>Deadline: {formatDeadlineDateTime(deadlineAt)}</span>
+            </p>
+          )}
         </div>
 
         {/* Konten Pembayaran */}
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 sm:space-y-5 custom-scrollbar">
-          <div>
-            <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-2">
-              Pilih Metode Pembayaran
-            </label>
-            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-              {methods.map((m) => {
-                const Icon = m.icon;
-                const active = paymentMethod === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setPaymentMethod(m.id);
-                      setCashGiven(totalTagihan);
-                    }}
-                    className={`p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
-                        : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    <Icon
-                      size={18}
-                      className={
-                        active
-                          ? 'text-[var(--accent-text)] mb-1.5'
-                          : 'text-slate-500 dark:text-zinc-400 mb-1.5'
-                      }
-                    />
-                    <div className="text-xs font-extrabold">{m.title}</div>
-                    <div className="text-[10px] text-slate-500 dark:text-zinc-400 leading-tight mt-0.5">
-                      {m.desc}
+          {/* Opsi Pembayaran Khusus Pesanan (Pre-Order) */}
+          {isPreOrderMode && (
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-2">
+                  Status Pembayaran Pesanan
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {preOrderOptions.map((opt) => {
+                    const active = preOrderPaymentOption === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectPreOrderOption(opt.id)}
+                        className={`p-2.5 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
+                            : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold leading-tight">
+                          {opt.title}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-zinc-400 leading-tight mt-0.5">
+                          {opt.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {preOrderPaymentOption === 'DP' && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                      Nominal DP / Uang Muka (Rp)
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {[0.3, 0.5].map((pct) => {
+                        const presetVal =
+                          totalTagihan >= 2000
+                            ? Math.min(
+                                totalTagihan - 1,
+                                Math.max(
+                                  1,
+                                  Math.round((totalTagihan * pct) / 1000) * 1000
+                                )
+                              )
+                            : Math.max(1, Math.floor(totalTagihan * pct));
+                        return (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => {
+                              setDpAmount(presetVal);
+                              if (paymentMethod === 'Tunai') {
+                                setCashGiven(presetVal);
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-amber-300 dark:border-amber-800 text-[10px] font-bold text-amber-800 dark:text-amber-300 cursor-pointer"
+                          >
+                            {Math.round(pct * 100)}%
+                          </button>
+                        );
+                      })}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {paymentMethod === 'Tunai' && (
-            <div className="space-y-3.5">
-              <div>
-                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
-                  Nominal Cepat
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {quickNominals.map((nom) => (
-                    <button
-                      key={nom.label}
-                      type="button"
-                      onClick={() => setCashGiven(nom.value)}
-                      className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
-                        cashGiven === nom.value
-                          ? 'bg-slate-900 dark:bg-zinc-100 border-slate-900 dark:border-zinc-100 text-white dark:text-zinc-900'
-                          : 'bg-slate-50 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-600'
-                      }`}
-                    >
-                      {nom.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
-                  Uang Diterima (Rp)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={cashGiven || ''}
-                  onChange={(e) => setCashGiven(Math.max(0, Number(e.target.value)))}
-                  placeholder="Masukkan nominal uang diterima"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-lg font-extrabold text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)] outline-none tabular-nums"
-                />
-              </div>
-
-              {!isCashSufficient && cashGiven > 0 && (
-                <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 text-xs font-bold text-red-700 dark:text-red-300 text-center tabular-nums">
-                  Uang tunai kurang {formatIDR(totalTagihan - cashGiven)}
-                </div>
-              )}
-
-              {isCashSufficient && (
-                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between tabular-nums">
-                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-                    Kembalian
-                  </span>
-                  <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
-                    {formatIDR(Math.max(0, kembalian))}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {paymentMethod === 'QRIS' && (
-            <div className="flex flex-col items-center justify-center p-4 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-800 rounded-2xl">
-              <div className="bg-white p-3 rounded-2xl border-2 border-[var(--accent)] shadow-sm mb-2.5">
-                {settings.qrisPic ? (
-                  <img
-                    src={settings.qrisPic}
-                    alt="QRIS Warung"
-                    referrerPolicy="no-referrer"
-                    className="w-44 h-44 object-contain rounded-lg"
-                  />
-                ) : (
-                  <div className="w-44 h-44 flex items-center justify-center text-xs font-semibold text-slate-400 text-center px-4">
-                    Belum ada gambar QRIS. Atur di menu Pengaturan.
                   </div>
-                )}
-              </div>
-              <p className="text-xs font-bold text-slate-600 dark:text-zinc-300">
-                Minta pelanggan memindai QRIS di atas
-              </p>
+                  <input
+                    type="number"
+                    min="1"
+                    max={Math.max(1, totalTagihan - 1)}
+                    value={dpAmount || ''}
+                    onChange={(e) => {
+                      const val = Math.max(0, Number(e.target.value));
+                      setDpAmount(val);
+                      if (paymentMethod === 'Tunai') {
+                        setCashGiven(val);
+                      }
+                    }}
+                    placeholder="Masukkan nominal DP"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-zinc-900 text-base font-extrabold text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)] outline-none tabular-nums"
+                  />
+                  {!isDpAmountValid ? (
+                    <p className="text-[11px] font-bold text-red-600 dark:text-red-400">
+                      Nominal DP harus lebih dari Rp 0 dan kurang dari total tagihan ({formatIDR(totalTagihan)}).
+                    </p>
+                  ) : (
+                    <div className="flex items-center justify-between pt-1 text-xs font-bold tabular-nums">
+                      <span className="text-amber-800 dark:text-amber-300">
+                        Sisa Tagihan (Saat Ambil)
+                      </span>
+                      <span className="text-sm font-black text-amber-900 dark:text-amber-100">
+                        {formatIDR(remainingBill)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {preOrderPaymentOption === 'Belum Bayar' && (
+                <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 space-y-1.5 text-center">
+                  <p className="text-xs font-extrabold text-red-700 dark:text-red-300 uppercase tracking-wider">
+                    Bayar Nanti Saat Pengambilan
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                    Pesanan dicatat ke daftar Pesanan Aktif dengan status{' '}
+                    <span className="font-bold text-red-600 dark:text-red-400">
+                      Belum Bayar
+                    </span>
+                    . Pelunasan sebesar{' '}
+                    <span className="font-extrabold tabular-nums">
+                      {formatIDR(totalTagihan)}
+                    </span>{' '}
+                    dilakukan saat pesanan diambil.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
-          {paymentMethod === 'Transfer' && (
-            <div className="p-5 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 text-center space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
-                Transfer ke Rekening
-              </p>
-              <p className="text-xl font-extrabold text-slate-900 dark:text-zinc-100">
-                {settings.bankName || 'BCA'}
-              </p>
-              <p className="inline-block px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-sky-200 dark:border-sky-800 text-sm font-mono font-bold text-sky-700 dark:text-sky-300 select-all">
-                {settings.bankAccount || '-'}
-              </p>
-            </div>
+          {(!isPreOrderMode || preOrderPaymentOption !== 'Belum Bayar') && (
+            <>
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-2">
+                  {isPreOrderMode && preOrderPaymentOption === 'DP'
+                    ? 'Pilih Metode Pembayaran DP'
+                    : 'Pilih Metode Pembayaran'}
+                </label>
+                <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                  {methods.map((m) => {
+                    const Icon = m.icon;
+                    const active = paymentMethod === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setPaymentMethod(m.id);
+                          setCashGiven(amountDueNow);
+                        }}
+                        className={`p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
+                            : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        <Icon
+                          size={18}
+                          className={
+                            active
+                              ? 'text-[var(--accent-text)] mb-1.5'
+                              : 'text-slate-500 dark:text-zinc-400 mb-1.5'
+                          }
+                        />
+                        <div className="text-xs font-extrabold">{m.title}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-zinc-400 leading-tight mt-0.5">
+                          {m.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {paymentMethod === 'Tunai' && (
+                <div className="space-y-3.5">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
+                      Nominal Cepat
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {quickNominals.map((nom) => (
+                        <button
+                          key={nom.label}
+                          type="button"
+                          onClick={() => setCashGiven(nom.value)}
+                          className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                            cashGiven === nom.value
+                              ? 'bg-slate-900 dark:bg-zinc-100 border-slate-900 dark:border-zinc-100 text-white dark:text-zinc-900'
+                              : 'bg-slate-50 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-600'
+                          }`}
+                        >
+                          {nom.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
+                      Uang Diterima (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={cashGiven || ''}
+                      onChange={(e) =>
+                        setCashGiven(Math.max(0, Number(e.target.value)))
+                      }
+                      placeholder="Masukkan nominal uang diterima"
+                      className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-lg font-extrabold text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)] outline-none tabular-nums"
+                    />
+                  </div>
+
+                  {!isCashSufficient && cashGiven > 0 && (
+                    <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 text-xs font-bold text-red-700 dark:text-red-300 text-center tabular-nums">
+                      Uang tunai kurang {formatIDR(Math.max(0, amountDueNow - cashGiven))}
+                    </div>
+                  )}
+
+                  {isCashSufficient && (
+                    <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between tabular-nums">
+                      <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                        Kembalian
+                      </span>
+                      <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                        {formatIDR(Math.max(0, kembalian))}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {paymentMethod === 'QRIS' && (
+                <div className="flex flex-col items-center justify-center p-4 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-800 rounded-2xl">
+                  <div className="bg-white p-3 rounded-2xl border-2 border-[var(--accent)] shadow-sm mb-2.5">
+                    {settings.qrisPic ? (
+                      <img
+                        src={settings.qrisPic}
+                        alt="QRIS Warung"
+                        referrerPolicy="no-referrer"
+                        className="w-44 h-44 object-contain rounded-lg"
+                      />
+                    ) : (
+                      <div className="w-44 h-44 flex items-center justify-center text-xs font-semibold text-slate-400 text-center px-4">
+                        Belum ada gambar QRIS. Atur di menu Pengaturan.
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs font-bold text-slate-600 dark:text-zinc-300">
+                    Minta pelanggan memindai QRIS di atas
+                  </p>
+                </div>
+              )}
+
+              {paymentMethod === 'Transfer' && (
+                <div className="p-5 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 text-center space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                    Transfer ke Rekening
+                  </p>
+                  <p className="text-xl font-extrabold text-slate-900 dark:text-zinc-100">
+                    {settings.bankName || 'BCA'}
+                  </p>
+                  <p className="inline-block px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-sky-200 dark:border-sky-800 text-sm font-mono font-bold text-sky-700 dark:text-sky-300 select-all">
+                    {settings.bankAccount || '-'}
+                  </p>
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -248,7 +460,7 @@ export function CheckoutModal({
         <div className="p-4 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900">
           <button
             type="button"
-            disabled={!isCashSufficient || submittingOrder}
+            disabled={!canConfirm}
             onClick={onConfirmPay}
             className="w-full py-3.5 px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-slate-300 dark:disabled:bg-zinc-800 disabled:text-slate-500 dark:disabled:text-zinc-600 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums min-h-[46px]"
           >
@@ -256,6 +468,10 @@ export function CheckoutModal({
             <span>
               {submittingOrder
                 ? 'Menyimpan Transaksi...'
+                : isPreOrderMode && preOrderPaymentOption === 'Belum Bayar'
+                ? 'Simpan Pesanan (Bayar Nanti)'
+                : isPreOrderMode && preOrderPaymentOption === 'DP'
+                ? `Konfirmasi DP ${formatIDR(amountDueNow)}`
                 : `Konfirmasi Bayar ${formatIDR(totalTagihan)}`}
             </span>
           </button>
@@ -354,9 +570,15 @@ export function UnifiedReceiptModal({
                     {order.customerName || 'Pelanggan'}
                   </p>
                   <p>
-                    <span className="font-bold">Tipe/Meja:</span>{' '}
+                    <span className="font-bold">Tipe/Alamat:</span>{' '}
                     {order.address || 'Di Tempat'}
                   </p>
+                  {order.deadlineAt && (
+                    <p className="font-bold text-slate-900">
+                      <span>Deadline:</span>{' '}
+                      {formatDeadlineDateTime(order.deadlineAt)}
+                    </p>
+                  )}
                 </div>
 
                 <div className="border-y-2 border-dashed border-slate-300 py-3 mb-3 space-y-2">
@@ -401,20 +623,62 @@ export function UnifiedReceiptModal({
                     <span>TOTAL</span>
                     <span>{formatIDR(order.total)}</span>
                   </div>
-                  <div className="flex justify-between pt-2 border-t border-dashed border-slate-300">
-                    <span>Metode Bayar</span>
-                    <span className="font-bold uppercase">{order.method}</span>
-                  </div>
-                  {order.method === 'Tunai' && (
-                    <>
-                      <div className="flex justify-between">
-                        <span>Tunai</span>
-                        <span>{formatIDR(order.cashGiven)}</span>
-                      </div>
+
+                  {(isPreOrder(order) ||
+                    (order.paymentStatus &&
+                      order.paymentStatus !== 'Lunas')) && (
+                    <div className="pt-2 border-t border-dashed border-slate-300 space-y-1">
                       <div className="flex justify-between font-bold">
-                        <span>Kembali</span>
-                        <span>{formatIDR(order.kembalian)}</span>
+                        <span>Status Bayar</span>
+                        <span className="uppercase">
+                          {order.paymentStatus || 'Lunas'}
+                        </span>
                       </div>
+                      {order.paymentStatus === 'DP' && (
+                        <>
+                          <div className="flex justify-between">
+                            <span>DP Dibayar</span>
+                            <span className="font-bold">
+                              {formatIDR(order.dpAmount || 0)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between font-black text-red-600">
+                            <span>Sisa Tagihan</span>
+                            <span>{formatIDR(order.remainingAmount || 0)}</span>
+                          </div>
+                        </>
+                      )}
+                      {order.paymentStatus === 'Belum Bayar' && (
+                        <div className="flex justify-between font-black text-red-600">
+                          <span>Sisa Tagihan</span>
+                          <span>
+                            {formatIDR(order.remainingAmount ?? order.total)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {order.paymentStatus !== 'Belum Bayar' && (
+                    <>
+                      <div className="flex justify-between pt-2 border-t border-dashed border-slate-300">
+                        <span>Metode Bayar</span>
+                        <span className="font-bold uppercase">
+                          {order.method}
+                        </span>
+                      </div>
+                      {order.method === 'Tunai' && (
+                        <>
+                          <div className="flex justify-between">
+                            <span>Tunai</span>
+                            <span>{formatIDR(order.cashGiven)}</span>
+                          </div>
+                          <div className="flex justify-between font-bold">
+                            <span>Kembali</span>
+                            <span>{formatIDR(order.kembalian)}</span>
+                          </div>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -449,6 +713,11 @@ export function UnifiedReceiptModal({
                   <p className="font-bold">
                     TIPE: {order.address || 'Di Tempat'}
                   </p>
+                  {order.deadlineAt && (
+                    <p className="font-black text-red-700 pt-0.5">
+                      DEADLINE: {formatDeadlineDateTime(order.deadlineAt)}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2.5 border-b-2 border-dashed border-slate-400 pb-4 mb-3">
@@ -1315,15 +1584,25 @@ export function SettingsModal(props) {
   return <SettingsModalBody {...props} />;
 }
 
-/* 5. MODAL KONFIRMASI RESET / HAPUS */
+/* 5. MODAL KONFIRMASI RESET / HAPUS / SELESAIKAN PESANAN */
 export function ConfirmResetModal({ config, onCancel, onConfirm }) {
   if (!config.isOpen) return null;
+
+  const isCompleteOrder = config.type === 'complete_order';
 
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 p-6 text-center">
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 mb-3">
-          {config.type === 'factory' ? (
+        <div
+          className={`mx-auto w-12 h-12 rounded-2xl border flex items-center justify-center mb-3 ${
+            isCompleteOrder
+              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900/60 text-emerald-600 dark:text-emerald-400'
+              : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400'
+          }`}
+        >
+          {isCompleteOrder ? (
+            <Check size={24} />
+          ) : config.type === 'factory' ? (
             <ShieldAlert size={24} />
           ) : (
             <AlertTriangle size={24} />
@@ -1335,6 +1614,8 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
             ? 'Konfirmasi Reset Total'
             : config.type === 'transactions'
             ? 'Clear Semua Transaksi?'
+            : isCompleteOrder
+            ? `Tandai Pesanan ${config.payload?.id} Selesai?`
             : `Hapus Order ${config.payload?.id}?`}
         </h3>
 
@@ -1343,6 +1624,12 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
             ? 'Tindakan ini akan MENGHAPUS SEMUA DATA: Profil Warung, Katalog Menu, dan Omset dikosongkan total.'
             : config.type === 'transactions'
             ? 'Semua riwayat pesanan & laporan keuangan akan dihapus. Katalog Menu tetap aman.'
+            : isCompleteOrder
+            ? `Pesanan atas nama "${config.payload?.customerName}" (${formatIDR(config.payload?.total || 0)}) akan ditandai selesai dan dipindahkan dari antrean aktif.${
+                config.payload?.paymentStatus !== 'Lunas'
+                  ? ' Catatan: status pembayaran pesanan ini masih belum lunas.'
+                  : ''
+              }`
             : `Nota pesanan ${config.payload?.id} atas nama "${config.payload?.customerName}" (${formatIDR(config.payload?.total || 0)}) akan dihapus permanen.`}
         </p>
 
@@ -1357,14 +1644,267 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
           <button
             type="button"
             onClick={onConfirm}
-            className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-bold text-white cursor-pointer"
+            className={`flex-1 py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer ${
+              isCompleteOrder
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : 'bg-red-600 hover:bg-red-700'
+            }`}
           >
-            Ya, Hapus
+            {isCompleteOrder ? 'Ya, Selesai' : 'Ya, Hapus'}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+/* 5B. MODAL PELUNASAN PESANAN (PRE-ORDER) */
+function SettlementModalBody({
+  order,
+  settings,
+  submitting,
+  onClose,
+  onConfirmSettlement,
+}) {
+  const remaining = Math.max(
+    0,
+    Number(order.remainingAmount ?? order.total) || 0
+  );
+  const [method, setMethod] = useState('Tunai');
+  const [cashGiven, setCashGiven] = useState(remaining);
+
+  const isCashSufficient = method !== 'Tunai' || cashGiven >= remaining;
+  const kembalian = cashGiven - remaining;
+
+  const quickNominals = [
+    { label: 'Uang Pas', value: remaining },
+    { label: 'Rp 20.000', value: 20000 },
+    { label: 'Rp 50.000', value: 50000 },
+    { label: 'Rp 100.000', value: 100000 },
+  ];
+
+  const methods = [
+    {
+      id: 'Tunai',
+      title: 'Tunai',
+      desc: 'Uang & kembalian',
+      icon: Banknote,
+    },
+    {
+      id: 'QRIS',
+      title: 'QRIS',
+      desc: 'Scan QR toko',
+      icon: QrCode,
+    },
+    {
+      id: 'Transfer',
+      title: 'Transfer',
+      desc: 'Mutasi rekening',
+      icon: Landmark,
+    },
+  ];
+
+  return (
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-xs z-[65] flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] border border-slate-200 dark:border-zinc-800">
+        {/* Banner Gelap Atas */}
+        <div className="bg-zinc-950 text-white px-5 sm:px-6 py-4 sm:py-5 relative">
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-center px-8 truncate">
+            Pelunasan · {order.id} · {order.customerName}
+          </p>
+          <h3 className="text-2xl sm:text-3xl font-extrabold text-center text-white mt-1 tabular-nums">
+            {formatIDR(remaining)}
+          </h3>
+          <div className="mt-1.5 flex items-center justify-center flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-zinc-300 tabular-nums">
+            <span>Total: {formatIDR(order.total)}</span>
+            {order.dpAmount > 0 && (
+              <span className="text-emerald-400 font-semibold">
+                Sudah DP: {formatIDR(order.dpAmount)}
+              </span>
+            )}
+          </div>
+          {order.deadlineAt && (
+            <p className="text-center text-[11px] font-semibold text-amber-300 mt-1 flex items-center justify-center gap-1">
+              <CalendarClock size={12} />
+              <span>Deadline: {formatDeadlineDateTime(order.deadlineAt)}</span>
+            </p>
+          )}
+        </div>
+
+        {/* Konten Pelunasan */}
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 sm:space-y-5 custom-scrollbar">
+          <div>
+            <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-2">
+              Pilih Metode Pelunasan
+            </label>
+            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+              {methods.map((m) => {
+                const Icon = m.icon;
+                const active = method === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setMethod(m.id);
+                      setCashGiven(remaining);
+                    }}
+                    className={`p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
+                        : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    <Icon
+                      size={18}
+                      className={
+                        active
+                          ? 'text-[var(--accent-text)] mb-1.5'
+                          : 'text-slate-500 dark:text-zinc-400 mb-1.5'
+                      }
+                    />
+                    <div className="text-xs font-extrabold">{m.title}</div>
+                    <div className="text-[10px] text-slate-500 dark:text-zinc-400 leading-tight mt-0.5">
+                      {m.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {method === 'Tunai' && (
+            <div className="space-y-3.5">
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
+                  Nominal Cepat
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {quickNominals.map((nom) => (
+                    <button
+                      key={nom.label}
+                      type="button"
+                      onClick={() => setCashGiven(nom.value)}
+                      className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                        cashGiven === nom.value
+                          ? 'bg-slate-900 dark:bg-zinc-100 border-slate-900 dark:border-zinc-100 text-white dark:text-zinc-900'
+                          : 'bg-slate-50 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-600'
+                      }`}
+                    >
+                      {nom.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
+                  Uang Diterima (Rp)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={cashGiven || ''}
+                  onChange={(e) =>
+                    setCashGiven(Math.max(0, Number(e.target.value)))
+                  }
+                  placeholder="Masukkan nominal uang pelunasan"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-lg font-extrabold text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)] outline-none tabular-nums"
+                />
+              </div>
+
+              {!isCashSufficient && cashGiven > 0 && (
+                <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 text-xs font-bold text-red-700 dark:text-red-300 text-center tabular-nums">
+                  Uang tunai kurang {formatIDR(remaining - cashGiven)}
+                </div>
+              )}
+
+              {isCashSufficient && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between tabular-nums">
+                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                    Kembalian
+                  </span>
+                  <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {formatIDR(Math.max(0, kembalian))}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {method === 'QRIS' && (
+            <div className="flex flex-col items-center justify-center p-4 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-800 rounded-2xl">
+              <div className="bg-white p-3 rounded-2xl border-2 border-[var(--accent)] shadow-sm mb-2.5">
+                {settings.qrisPic ? (
+                  <img
+                    src={settings.qrisPic}
+                    alt="QRIS Warung"
+                    referrerPolicy="no-referrer"
+                    className="w-44 h-44 object-contain rounded-lg"
+                  />
+                ) : (
+                  <div className="w-44 h-44 flex items-center justify-center text-xs font-semibold text-slate-400 text-center px-4">
+                    Belum ada gambar QRIS. Atur di menu Pengaturan.
+                  </div>
+                )}
+              </div>
+              <p className="text-xs font-bold text-slate-600 dark:text-zinc-300">
+                Minta pelanggan memindai QRIS untuk pelunasan
+              </p>
+            </div>
+          )}
+
+          {method === 'Transfer' && (
+            <div className="p-5 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 text-center space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                Transfer ke Rekening
+              </p>
+              <p className="text-xl font-extrabold text-slate-900 dark:text-zinc-100">
+                {settings.bankName || 'BCA'}
+              </p>
+              <p className="inline-block px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-sky-200 dark:border-sky-800 text-sm font-mono font-bold text-sky-700 dark:text-sky-300 select-all">
+                {settings.bankAccount || '-'}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Tombol Konfirmasi Pelunasan */}
+        <div className="p-4 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900">
+          <button
+            type="button"
+            disabled={!isCashSufficient || submitting}
+            onClick={() =>
+              onConfirmSettlement(order, {
+                method,
+                cashGiven: method === 'Tunai' ? cashGiven : remaining,
+              })
+            }
+            className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-zinc-800 disabled:text-slate-500 dark:disabled:text-zinc-600 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums min-h-[46px]"
+          >
+            <CreditCard size={17} />
+            <span>
+              {submitting
+                ? 'Memproses Pelunasan...'
+                : `Konfirmasi Pelunasan ${formatIDR(remaining)}`}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SettlementModal(props) {
+  if (!props.isOpen || !props.order) return null;
+  return <SettlementModalBody key={props.order.id} {...props} />;
 }
 
 /* 6. MODAL PREVIEW & CETAK PDF LAPORAN A4 MULTI-HALAMAN (EKSEKUTIF + REKAP BAYAR + TABEL PADAT) */
@@ -1383,7 +1923,10 @@ export function PdfReportModal({
   const filteredOrders = orders.filter(
     (o) => paymentFilter === 'ALL' || o.method === paymentFilter
   );
-  const totalOmset = filteredOrders.reduce((s, o) => s + o.total, 0);
+  const totalOmset = filteredOrders.reduce(
+    (s, o) => s + getOrderPaidAmount(o),
+    0
+  );
   const totalDiskon = filteredOrders.reduce(
     (s, o) => s + (Number(o.discountAmount) || 0),
     0
@@ -1411,9 +1954,17 @@ export function PdfReportModal({
     .sort((a, b) => b.qty - a.qty)
     .slice(0, 5);
 
-  const paymentSummary = ['Tunai', 'QRIS', 'Transfer'].map((method) => {
+  const summaryMethods = ['Tunai', 'QRIS', 'Transfer'];
+  if (
+    filteredOrders.some((o) => o.method === 'Bayar Nanti') ||
+    paymentFilter === 'Bayar Nanti'
+  ) {
+    summaryMethods.push('Bayar Nanti');
+  }
+
+  const paymentSummary = summaryMethods.map((method) => {
     const mOrders = filteredOrders.filter((o) => o.method === method);
-    const mTotal = mOrders.reduce((s, o) => s + o.total, 0);
+    const mTotal = mOrders.reduce((s, o) => s + getOrderPaidAmount(o), 0);
     const pct = totalOmset > 0 ? ((mTotal / totalOmset) * 100).toFixed(1) : '0.0';
     return {
       method,
@@ -1444,6 +1995,7 @@ export function PdfReportModal({
             <option value="Tunai">Tunai</option>
             <option value="QRIS">QRIS</option>
             <option value="Transfer">Transfer</option>
+            <option value="Bayar Nanti">Bayar Nanti</option>
           </select>
 
           <button
@@ -1698,7 +2250,12 @@ export function PdfReportModal({
                           .join(', ')}
                       </td>
                       <td className="py-1.5 px-2 font-semibold text-slate-700 whitespace-nowrap">
-                        {o.method}
+                        <div>{o.method}</div>
+                        {o.paymentStatus && o.paymentStatus !== 'Lunas' && (
+                          <div className="text-[9px] font-bold text-amber-600">
+                            {o.paymentStatus}
+                          </div>
+                        )}
                       </td>
                       <td className="py-1.5 px-2 text-right text-red-600 whitespace-nowrap tabular-nums">
                         {o.discountAmount
@@ -1706,7 +2263,12 @@ export function PdfReportModal({
                           : '-'}
                       </td>
                       <td className="py-1.5 px-2 text-right font-bold text-slate-900 whitespace-nowrap tabular-nums">
-                        {formatIDR(o.total)}
+                        <div>{formatIDR(getOrderPaidAmount(o))}</div>
+                        {getOrderPaidAmount(o) !== o.total && (
+                          <div className="text-[9px] font-normal text-slate-500">
+                            Tagihan {formatIDR(o.total)}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))

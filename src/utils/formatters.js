@@ -36,3 +36,41 @@ export const isImageSource = (img) =>
     img.startsWith('blob:') ||
     img.startsWith('data:') ||
     img.startsWith('/'));
+
+export const isPreOrder = (order) => {
+  if (!order) return false;
+  const addrLower = String(order.address || '').toLowerCase();
+  return (
+    Boolean(order.deadlineAt) ||
+    order.orderStatus === 'active' ||
+    addrLower.startsWith('pesanan')
+  );
+};
+
+export const stripOrderAddressPrefix = (address) =>
+  String(address || '').replace(/^(Delivery|Pesanan)\s*-\s*/i, '').trim();
+
+export const formatDeadlineDateTime = (isoStr) => {
+  if (!isoStr) return '-';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '-';
+  const datePart = d.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const timePart = d.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart}, ${timePart}`;
+};
+
+export const getOrderPaidAmount = (order) => {
+  if (!order) return 0;
+  if (order.paymentStatus === 'Belum Bayar') return 0;
+  if (order.paymentStatus === 'DP') {
+    return Math.max(0, Number(order.dpAmount) || 0);
+  }
+  return Math.max(0, Number(order.total) || 0);
+};

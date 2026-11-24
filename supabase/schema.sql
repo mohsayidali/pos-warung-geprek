@@ -77,7 +77,7 @@ ALTER TABLE public.menus
 
 CREATE INDEX IF NOT EXISTS idx_menus_category ON public.menus (category);
 
--- 4. TABEL ORDERS (Riwayat Transaksi, Dine-in / Bungkus / Delivery)
+-- 4. TABEL ORDERS (Riwayat Transaksi, Dine-in / Bungkus / Delivery / Pesanan Pre-Order)
 CREATE TABLE IF NOT EXISTS public.orders (
   id text PRIMARY KEY,
   date timestamptz NOT NULL DEFAULT now(),
@@ -92,6 +92,11 @@ CREATE TABLE IF NOT EXISTS public.orders (
   cash_given numeric NOT NULL DEFAULT 0,
   kembalian numeric NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'Masuk',
+  deadline_at timestamptz NULL,
+  payment_status text NOT NULL DEFAULT 'Lunas',
+  dp_amount numeric NOT NULL DEFAULT 0,
+  remaining_amount numeric NOT NULL DEFAULT 0,
+  order_status text NOT NULL DEFAULT 'completed',
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -108,10 +113,16 @@ ALTER TABLE public.orders
   ADD COLUMN IF NOT EXISTS cash_given numeric NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS kembalian numeric NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'Masuk',
+  ADD COLUMN IF NOT EXISTS deadline_at timestamptz NULL,
+  ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'Lunas',
+  ADD COLUMN IF NOT EXISTS dp_amount numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS remaining_amount numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS order_status text NOT NULL DEFAULT 'completed',
   ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON public.orders (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_date ON public.orders (date DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status_deadline ON public.orders (order_status, deadline_at ASC);
 
 -- 5. SUPABASE REALTIME PUBLICATION (orders, menus, categories, settings)
 DO $$
