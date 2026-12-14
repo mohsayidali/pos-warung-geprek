@@ -38,9 +38,13 @@ export default function MenuTab({
   onOpenMenuModal,
   onToggleMenuAvailability,
   onDeleteMenu,
+  displayPrefs,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [searchQuery, setSearchQuery] = useState('');
+  const isLega = displayPrefs?.density === 'lega';
+  const boldPrices = Boolean(displayPrefs?.boldPrices);
+  const showButtonLabels = Boolean(displayPrefs?.showButtonLabels);
 
   const filteredMenus = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -95,7 +99,9 @@ export default function MenuTab({
           <button
             type="button"
             onClick={() => onOpenMenuModal(null)}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 theme-ctrl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 theme-ctrl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isLega ? 'min-h-[48px]' : ''
+            }`}
           >
             <Plus size={15} />
             <span>Tambah Menu</span>
@@ -170,7 +176,11 @@ export default function MenuTab({
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
                     <span className="truncate">{menu.category}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-extrabold text-[var(--accent-text)] tabular-nums whitespace-nowrap">
+                    <span
+                      className={`text-[var(--accent-text)] tabular-nums whitespace-nowrap ${
+                        boldPrices ? 'text-xs font-black' : 'font-extrabold'
+                      }`}
+                    >
                       {formatIDR(menu.price)}
                     </span>
                   </div>
@@ -184,6 +194,8 @@ export default function MenuTab({
                     onToggleMenuAvailability(menu.id, menu.isAvailable)
                   }
                   className={`px-2.5 py-1.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                    isLega ? 'min-h-[44px] px-3' : ''
+                  } ${
                     menu.isAvailable
                       ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                       : 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60'
@@ -194,18 +206,24 @@ export default function MenuTab({
                 <button
                   type="button"
                   onClick={() => onOpenMenuModal(menu)}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 cursor-pointer"
+                  className={`inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 text-[11px] font-bold cursor-pointer ${
+                    isLega ? 'min-h-[44px] px-2.5' : showButtonLabels ? 'px-2 py-1.5' : 'p-2'
+                  }`}
                   title="Edit Menu"
                 >
                   <Edit3 size={13} />
+                  {showButtonLabels && <span>Ubah</span>}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteMenu(menu.id)}
-                  className="p-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 cursor-pointer"
+                  className={`inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-[11px] font-bold cursor-pointer ${
+                    isLega ? 'min-h-[44px] px-2.5' : showButtonLabels ? 'px-2 py-1.5' : 'p-2'
+                  }`}
                   title="Hapus Menu"
                 >
                   <Trash2 size={13} />
+                  {showButtonLabels && <span>Hapus</span>}
                 </button>
               </div>
             </div>
@@ -268,7 +286,11 @@ export default function MenuTab({
                         {menu.category}
                       </span>
                     </td>
-                    <td className="py-2.5 px-4 text-right font-extrabold text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
+                    <td
+                      className={`py-2.5 px-4 text-right text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums ${
+                        boldPrices ? 'text-sm font-black' : 'font-extrabold'
+                      }`}
+                    >
                       {formatIDR(menu.price)}
                     </td>
                     <td className="py-2.5 px-4 text-center whitespace-nowrap">
@@ -278,6 +300,8 @@ export default function MenuTab({
                           onToggleMenuAvailability(menu.id, menu.isAvailable)
                         }
                         className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                          isLega ? 'min-h-[44px]' : ''
+                        } ${
                           menu.isAvailable
                             ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                             : 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60 hover:bg-red-100 dark:hover:bg-red-900/50'
@@ -292,18 +316,32 @@ export default function MenuTab({
                         <button
                           type="button"
                           onClick={() => onOpenMenuModal(menu)}
-                          className="p-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-600 hover:text-slate-900 dark:hover:text-white text-slate-600 dark:text-zinc-300 transition-colors cursor-pointer"
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-600 hover:text-slate-900 dark:hover:text-white text-slate-600 dark:text-zinc-300 text-[11px] font-bold transition-colors cursor-pointer ${
+                            isLega
+                              ? 'min-h-[48px] px-3'
+                              : showButtonLabels
+                              ? 'px-2.5 py-1.5'
+                              : 'p-2'
+                          }`}
                           title="Edit Menu"
                         >
                           <Edit3 size={14} />
+                          {showButtonLabels && <span>Ubah</span>}
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteMenu(menu.id)}
-                          className="p-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white transition-colors cursor-pointer"
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white text-[11px] font-bold transition-colors cursor-pointer ${
+                            isLega
+                              ? 'min-h-[48px] px-3'
+                              : showButtonLabels
+                              ? 'px-2.5 py-1.5'
+                              : 'p-2'
+                          }`}
                           title="Hapus Menu"
                         >
                           <Trash2 size={14} />
+                          {showButtonLabels && <span>Hapus</span>}
                         </button>
                       </div>
                     </td>

@@ -53,55 +53,76 @@ function CartItemCard({
   onUpdateQtyDirect,
   onUpdateItemNote,
   onRemoveFromCart,
+  isLega,
+  boldPrices,
+  showButtonLabels,
 }) {
   const qtyNum = Number(item.qty) || 0;
   const lineTotal = item.price * qtyNum;
   const hasNote = Boolean(item.note && item.note.trim() !== '');
 
   const qtyControl = (
-    <div className="flex items-center gap-0.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg p-0.5">
-      <button
-        type="button"
-        onClick={() => onUpdateQty(item.cartId, -1)}
-        className="w-6 h-6 flex items-center justify-center rounded-md text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-        aria-label="Kurangi jumlah"
-      >
-        <Minus size={11} />
-      </button>
-      <input
-        type="number"
-        min="1"
-        value={item.qty}
-        onChange={(e) =>
-          onUpdateQtyDirect(
-            item.cartId,
-            e.target.value === ''
-              ? ''
-              : Math.max(1, parseInt(e.target.value, 10) || 1)
-          )
-        }
-        onBlur={() => {
-          if (!item.qty || Number(item.qty) < 1) {
-            onUpdateQtyDirect(item.cartId, 1);
+    <div className="flex items-center">
+      <div className="flex items-center gap-0.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hc-box rounded-lg p-0.5">
+        <button
+          type="button"
+          onClick={() => onUpdateQty(item.cartId, -1)}
+          className={`flex items-center justify-center rounded-md text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer ${
+            isLega ? 'w-9 min-h-[40px]' : 'w-6 h-6'
+          }`}
+          aria-label="Kurangi jumlah"
+        >
+          <Minus size={isLega ? 13 : 11} />
+        </button>
+        <input
+          type="number"
+          min="1"
+          value={item.qty}
+          onChange={(e) =>
+            onUpdateQtyDirect(
+              item.cartId,
+              e.target.value === ''
+                ? ''
+                : Math.max(1, parseInt(e.target.value, 10) || 1)
+            )
           }
-        }}
-        className="w-7 text-center text-xs font-bold text-slate-900 dark:text-zinc-100 bg-transparent outline-none tabular-nums"
-      />
-      <button
-        type="button"
-        onClick={() => onUpdateQty(item.cartId, 1)}
-        className="w-6 h-6 flex items-center justify-center rounded-md text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-        aria-label="Tambah jumlah"
-      >
-        <Plus size={11} />
-      </button>
+          onBlur={() => {
+            if (!item.qty || Number(item.qty) < 1) {
+              onUpdateQtyDirect(item.cartId, 1);
+            }
+          }}
+          className="w-7 text-center text-xs font-bold text-slate-900 dark:text-zinc-100 bg-transparent outline-none tabular-nums"
+        />
+        <button
+          type="button"
+          onClick={() => onUpdateQty(item.cartId, 1)}
+          className={`flex items-center justify-center rounded-md text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer ${
+            isLega ? 'w-9 min-h-[40px]' : 'w-6 h-6'
+          }`}
+          aria-label="Tambah jumlah"
+        >
+          <Plus size={isLega ? 13 : 11} />
+        </button>
+      </div>
+
+      {/* Tombol Hapus terpisah dengan jarak lega dari tombol + */}
       <button
         type="button"
         onClick={() => onRemoveFromCart(item.cartId)}
-        className="w-6 h-6 flex items-center justify-center rounded-md text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
-        aria-label="Hapus item"
+        className={`ml-2.5 sm:ml-3 inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-600 hover:text-white transition-colors cursor-pointer text-[11px] font-bold ${
+          isLega
+            ? showButtonLabels
+              ? 'min-h-[42px] px-2.5'
+              : 'min-h-[42px] w-10'
+            : showButtonLabels
+            ? 'h-7 px-2'
+            : 'w-7 h-7'
+        }`}
+        aria-label={`Hapus ${item.name}`}
+        title="Hapus item"
       >
-        <Trash2 size={11} />
+        <Trash2 size={isLega ? 13 : 12} />
+        {showButtonLabels && <span>Hapus</span>}
       </button>
     </div>
   );
@@ -112,7 +133,9 @@ function CartItemCard({
       onClick={() => onToggleNote(item.cartId)}
       title={hasNote ? `Catatan: ${item.note}` : 'Tambah catatan'}
       aria-label={hasNote ? `Edit catatan: ${item.note}` : 'Tambah catatan'}
-      className={`relative inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+      className={`relative inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+        isLega ? 'min-h-[40px]' : 'py-1.5 sm:py-1'
+      } ${
         hasNote
           ? 'bg-[var(--accent-soft)] border-[var(--accent-soft-border)] text-[var(--accent-text)]'
           : isNoteOpen
@@ -121,8 +144,10 @@ function CartItemCard({
       }`}
     >
       <MessageSquare size={12} />
-      <span className="hidden sm:inline">{hasNote ? 'Catatan ✓' : 'Catatan'}</span>
-      {hasNote && (
+      <span className={showButtonLabels ? 'inline' : 'hidden sm:inline'}>
+        {hasNote ? 'Catatan ✓' : 'Catatan'}
+      </span>
+      {hasNote && !showButtonLabels && (
         <span
           className="sm:hidden w-1.5 h-1.5 rounded-full bg-[var(--accent)] absolute -top-0.5 -right-0.5"
           aria-hidden="true"
@@ -132,9 +157,13 @@ function CartItemCard({
   );
 
   return (
-    <div className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/60 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors">
+    <div
+      className={`rounded-xl border border-slate-200 dark:border-zinc-800 hc-box bg-slate-50/70 dark:bg-zinc-800/60 hover:border-slate-300 dark:hover:border-zinc-700 transition-colors ${
+        isLega ? 'px-3.5 py-3.5' : 'px-3 py-2.5'
+      }`}
+    >
       {/* Tampilan Mobile (< sm): Nama menu penuh di atas, harga & kontrol sejajar di bawah */}
-      <div className="sm:hidden space-y-1.5">
+      <div className="sm:hidden space-y-2">
         <div className="flex items-start justify-between gap-2">
           <h4 className="text-sm font-bold text-slate-900 dark:text-zinc-100 leading-snug">
             {item.name}
@@ -145,10 +174,14 @@ function CartItemCard({
             </span>
           )}
         </div>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-500 dark:text-zinc-400 tabular-nums">
             {formatIDR(item.price)} &times; {qtyNum} ={' '}
-            <span className="text-[var(--accent-text)] font-bold">
+            <span
+              className={`text-[var(--accent-text)] ${
+                boldPrices ? 'text-sm font-black' : 'font-bold'
+              }`}
+            >
               {formatIDR(lineTotal)}
             </span>
           </p>
@@ -167,7 +200,11 @@ function CartItemCard({
           </h4>
           <p className="text-xs font-semibold text-slate-500 dark:text-zinc-400 mt-0.5 leading-tight tabular-nums truncate">
             {formatIDR(item.price)} &times; {qtyNum} ={' '}
-            <span className="text-[var(--accent-text)] font-bold">
+            <span
+              className={`text-[var(--accent-text)] ${
+                boldPrices ? 'text-sm font-black' : 'font-bold'
+              }`}
+            >
               {formatIDR(lineTotal)}
             </span>
           </p>
@@ -227,6 +264,7 @@ export default function KasirTab({
   totalTagihan,
   onOpenCheckout,
   theme,
+  displayPrefs,
 }) {
   const [expandedNotes, setExpandedNotes] = useState({});
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
@@ -258,15 +296,16 @@ export default function KasirTab({
     isMissingName || isMissingAddress || isMissingDeadline;
 
   const showMenuImages = theme?.showMenuImages !== false;
-  const density = theme?.density || 'normal';
-  const cardBodyPadding =
-    density === 'compact'
-      ? 'p-2'
-      : density === 'comfortable'
-      ? 'p-3'
-      : 'p-2.5';
-  const menuTitleClass =
-    density === 'comfortable' ? 'text-[13px]' : 'text-xs';
+  const isLega = displayPrefs?.density === 'lega';
+  const boldPrices = Boolean(displayPrefs?.boldPrices);
+  const showButtonLabels = Boolean(displayPrefs?.showButtonLabels);
+  const simpleCashier = Boolean(displayPrefs?.simpleCashier);
+
+  const cardBodyPadding = isLega ? 'p-3.5' : 'p-2.5';
+  const menuTitleClass = isLega ? 'text-sm' : 'text-xs';
+  const menuGridClass = isLega
+    ? 'grid-cols-1 min-[460px]:grid-cols-2 lg:grid-cols-3 gap-3.5'
+    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5';
 
   const renderCartItems = () => {
     if (cart.length === 0) {
@@ -278,9 +317,11 @@ export default function KasirTab({
           <p className="text-xs font-bold text-slate-600 dark:text-zinc-300">
             Keranjang masih kosong
           </p>
-          <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
-            Ketuk kartu menu untuk menambah pesanan
-          </p>
+          {!simpleCashier && (
+            <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
+              Ketuk kartu menu untuk menambah pesanan
+            </p>
+          )}
         </div>
       );
     }
@@ -298,6 +339,9 @@ export default function KasirTab({
               onUpdateQtyDirect={onUpdateQtyDirect}
               onUpdateItemNote={onUpdateItemNote}
               onRemoveFromCart={onRemoveFromCart}
+              isLega={isLega}
+              boldPrices={boldPrices}
+              showButtonLabels={showButtonLabels}
             />
           ))}
         </div>
@@ -307,8 +351,8 @@ export default function KasirTab({
 
   const renderCartFooter = () => (
     <div className="pt-2.5 mt-2 border-t border-slate-200 dark:border-zinc-800 space-y-2 flex-shrink-0">
-      {/* Nama Pemesan & Diskon */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Nama Pemesan & (Opsional: Diskon disembunyikan di Mode Kasir Sederhana) */}
+      <div className={simpleCashier ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-2'}>
         <div>
           <label
             className={`text-[11px] block mb-0.5 ${
@@ -328,7 +372,7 @@ export default function KasirTab({
             }
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
-            className={`w-full px-2.5 py-1.5 text-xs font-medium rounded-lg border outline-none ${
+            className={`w-full px-2.5 ${isLega ? 'py-2.5' : 'py-1.5'} text-xs font-medium rounded-lg border outline-none ${
               isMissingName
                 ? 'border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)]'
                 : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)]'
@@ -336,46 +380,48 @@ export default function KasirTab({
           />
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-0.5">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-zinc-400 flex items-center gap-1">
-              <Tag size={10} className="text-[var(--accent-text)]" />
-              <span>Diskon</span>
-            </label>
-            <div className="flex border border-slate-200 dark:border-zinc-700 rounded-md overflow-hidden text-[10px] font-bold">
-              <button
-                type="button"
-                onClick={() => setDiscountType('rp')}
-                className={`px-1.5 py-0.5 cursor-pointer ${
-                  discountType === 'rp'
-                    ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                    : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300'
-                }`}
-              >
-                Rp
-              </button>
-              <button
-                type="button"
-                onClick={() => setDiscountType('percent')}
-                className={`px-1.5 py-0.5 cursor-pointer ${
-                  discountType === 'percent'
-                    ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                    : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300'
-                }`}
-              >
-                %
-              </button>
+        {!simpleCashier && (
+          <div>
+            <div className="flex items-center justify-between mb-0.5">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-zinc-400 flex items-center gap-1">
+                <Tag size={10} className="text-[var(--accent-text)]" />
+                <span>Diskon</span>
+              </label>
+              <div className="flex border border-slate-200 dark:border-zinc-700 rounded-md overflow-hidden text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setDiscountType('rp')}
+                  className={`px-1.5 py-0.5 cursor-pointer ${
+                    discountType === 'rp'
+                      ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                      : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300'
+                  }`}
+                >
+                  Rp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscountType('percent')}
+                  className={`px-1.5 py-0.5 cursor-pointer ${
+                    discountType === 'percent'
+                      ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
+                      : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300'
+                  }`}
+                >
+                  %
+                </button>
+              </div>
             </div>
+            <input
+              type="number"
+              min="0"
+              placeholder={discountType === 'rp' ? '0' : '0%'}
+              value={discountValue || ''}
+              onChange={(e) => setDiscountValue(Math.max(0, Number(e.target.value)))}
+              className={`w-full px-2.5 ${isLega ? 'py-2.5' : 'py-1.5'} text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)] outline-none tabular-nums`}
+            />
           </div>
-          <input
-            type="number"
-            min="0"
-            placeholder={discountType === 'rp' ? '0' : '0%'}
-            value={discountValue || ''}
-            onChange={(e) => setDiscountValue(Math.max(0, Number(e.target.value)))}
-            className="w-full px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)] outline-none tabular-nums"
-          />
-        </div>
+        )}
       </div>
 
       {/* Pilihan Tipe Pesanan Grid 2x2: Baris 1 (Di Tempat | Bungkus), Baris 2 (Delivery | Pesanan) */}
@@ -387,7 +433,9 @@ export default function KasirTab({
               key={type}
               type="button"
               onClick={() => setOrderType(type)}
-              className={`py-1.5 px-2 rounded-full text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2 rounded-full text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                isLega ? 'min-h-[48px] py-2' : 'py-1.5'
+              } ${
                 active
                   ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs'
                   : 'bg-white dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-600'
@@ -410,7 +458,7 @@ export default function KasirTab({
             type="datetime-local"
             value={deadlineAt}
             onChange={(e) => setDeadlineAt(e.target.value)}
-            className={`w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border outline-none tabular-nums ${
+            className={`w-full px-2.5 ${isLega ? 'py-2.5' : 'py-1.5'} text-xs font-semibold rounded-lg border outline-none tabular-nums ${
               isMissingDeadline
                 ? 'border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)]'
                 : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)]'
@@ -439,7 +487,7 @@ export default function KasirTab({
                 ? 'Wajib diisi: Alamat pemesan / ambil di warung'
                 : 'Wajib diisi: Jl. / No. Rumah / Patokan'
             }
-            className={`w-full px-2.5 py-1.5 text-xs font-medium rounded-lg border outline-none ${
+            className={`w-full px-2.5 ${isLega ? 'py-2.5' : 'py-1.5'} text-xs font-medium rounded-lg border outline-none ${
               isMissingAddress
                 ? 'border-[var(--accent-soft-border)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100 focus:border-[var(--accent)]'
                 : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)]'
@@ -450,10 +498,16 @@ export default function KasirTab({
 
       {/* Ringkasan Subtotal / Diskon & Total */}
       <div className="pt-0.5 space-y-0.5">
-        {calculatedDiscount > 0 && (
+        {!simpleCashier && calculatedDiscount > 0 && (
           <div className="flex justify-between items-center text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums">
-            <span>Subtotal {formatIDR(subTotal)}</span>
-            <span className="text-[var(--accent-text)] font-semibold">
+            <span className={boldPrices ? 'font-bold' : ''}>
+              Subtotal {formatIDR(subTotal)}
+            </span>
+            <span
+              className={`text-[var(--accent-text)] ${
+                boldPrices ? 'font-black text-xs' : 'font-semibold'
+              }`}
+            >
               - {formatIDR(calculatedDiscount)}
             </span>
           </div>
@@ -462,7 +516,11 @@ export default function KasirTab({
           <span className="text-xs font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wide">
             Total
           </span>
-          <span className="text-xl font-extrabold text-slate-900 dark:text-zinc-100 tabular-nums">
+          <span
+            className={`text-slate-900 dark:text-zinc-100 tabular-nums ${
+              boldPrices ? 'text-2xl font-black' : 'text-xl font-extrabold'
+            }`}
+          >
             {formatIDR(totalTagihan)}
           </span>
         </div>
@@ -475,7 +533,9 @@ export default function KasirTab({
           setIsMobileCartOpen(false);
           onOpenCheckout();
         }}
-        className="w-full py-2.5 px-4 theme-ctrl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-600 text-white text-sm font-bold transition-colors cursor-pointer disabled:cursor-not-allowed min-h-[44px]"
+        className={`w-full py-2.5 px-4 theme-ctrl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-slate-200 dark:disabled:bg-zinc-800 disabled:text-slate-400 dark:disabled:text-zinc-600 text-white text-sm font-bold transition-colors cursor-pointer disabled:cursor-not-allowed ${
+          isLega ? 'min-h-[48px]' : 'min-h-[44px]'
+        }`}
       >
         {cart.length > 0 && isMissingName
           ? `Isi Nama Pemesan (${orderType})`
@@ -490,7 +550,7 @@ export default function KasirTab({
 
   return (
     <div className="flex flex-col md:flex-row gap-4 h-full w-full overflow-hidden pb-16 md:pb-0">
-      {/* PANEL KIRI: Katalog Menu (3 Kolom Ringkas) */}
+      {/* PANEL KIRI: Katalog Menu */}
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         {/* Header Kasir + Pencarian */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5 flex-shrink-0">
@@ -498,9 +558,11 @@ export default function KasirTab({
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-zinc-100 leading-tight">
               Kasir
             </h2>
-            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400">
-              Ketuk menu untuk menambah
-            </p>
+            {!simpleCashier && (
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400">
+                Ketuk menu untuk menambah
+              </p>
+            )}
           </div>
           <div className="relative w-full sm:w-56">
             <Search
@@ -532,13 +594,15 @@ export default function KasirTab({
             <button
               type="button"
               onClick={() => setSelectedCategoryTab('Semua')}
-              className={`px-4 py-1.5 sm:py-2 rounded-full text-sm sm:text-[15px] font-bold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
+              className={`px-4 rounded-full text-sm sm:text-[15px] font-bold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
+                isLega ? 'min-h-[48px] py-2' : 'py-1.5 sm:py-2'
+              } ${
                 selectedCategoryTab === 'Semua'
                   ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                  : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700'
+                  : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hc-box text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700'
               }`}
             >
-              Semua ({menus.length})
+              {simpleCashier ? 'Semua' : `Semua (${menus.length})`}
             </button>
             {categoriesList.map((cat) => {
               const count = menus.filter((m) => m.category === cat).length;
@@ -548,20 +612,22 @@ export default function KasirTab({
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategoryTab(cat)}
-                  className={`px-4 py-1.5 sm:py-2 rounded-full text-sm sm:text-[15px] font-bold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
+                  className={`px-4 rounded-full text-sm sm:text-[15px] font-bold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
+                    isLega ? 'min-h-[48px] py-2' : 'py-1.5 sm:py-2'
+                  } ${
                     isActive
                       ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                      : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700'
+                      : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hc-box text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700'
                   }`}
                 >
-                  {cat} ({count})
+                  {simpleCashier ? cat : `${cat} (${count})`}
                 </button>
               );
             })}
           </div>
         )}
 
-        {/* Grid Kartu Menu: Maksimal 3 Kolom Menyamping dengan Ukuran Ringkas */}
+        {/* Grid Kartu Menu */}
         <div className="flex-1 overflow-y-auto pr-0.5 custom-scrollbar">
           {filteredMenus.length === 0 ? (
             <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 theme-card p-10 text-center flex flex-col items-center justify-center">
@@ -577,7 +643,7 @@ export default function KasirTab({
             </div>
           ) : (
             <div
-              className={`grid grid-cols-2 sm:grid-cols-3 gap-2.5 ${
+              className={`grid ${menuGridClass} ${
                 cart.length > 0 ? 'pb-32 md:pb-6' : 'pb-6'
               }`}
             >
@@ -604,10 +670,10 @@ export default function KasirTab({
                     </div>
                   )}
 
-                  <div className={`${cardBodyPadding} flex-1 flex flex-col justify-between gap-1.5`}>
+                  <div className={`${cardBodyPadding} flex-1 flex flex-col justify-between gap-2`}>
                     <div>
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-[10px] font-medium text-slate-500 dark:text-zinc-400 truncate">
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 truncate">
                           {menu.category}
                         </p>
                         {!showMenuImages && !menu.isAvailable && (
@@ -624,7 +690,13 @@ export default function KasirTab({
                     </div>
 
                     <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                      <span className="text-xs sm:text-sm font-extrabold text-[var(--accent-text)] tabular-nums">
+                      <span
+                        className={`text-[var(--accent-text)] tabular-nums ${
+                          boldPrices
+                            ? 'text-sm sm:text-base font-black'
+                            : 'text-xs sm:text-sm font-extrabold'
+                        }`}
+                      >
                         {formatIDR(menu.price)}
                       </span>
                       <button
@@ -635,9 +707,16 @@ export default function KasirTab({
                           if (menu.isAvailable) onAddToCart(menu);
                         }}
                         aria-label={`Tambah ${menu.name}`}
-                        className="w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-white flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer disabled:opacity-40"
+                        className={`rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] hover:bg-[var(--accent)] hover:text-white flex items-center justify-center gap-1 transition-colors flex-shrink-0 cursor-pointer disabled:opacity-40 font-bold text-xs ${
+                          isLega
+                            ? 'min-h-[48px] px-3'
+                            : showButtonLabels
+                            ? 'h-7 px-2'
+                            : 'w-7 h-7 sm:w-6 sm:h-6'
+                        }`}
                       >
                         <Plus size={14} />
+                        {(isLega || showButtonLabels) && <span>Tambah</span>}
                       </button>
                     </div>
                   </div>
@@ -655,9 +734,11 @@ export default function KasirTab({
             <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-zinc-100">
               Keranjang
             </h3>
-            <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-bold tabular-nums">
-              {totalItemsInCart} Item
-            </span>
+            {!simpleCashier && (
+              <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-bold tabular-nums">
+                {totalItemsInCart} Item
+              </span>
+            )}
           </div>
           {cart.length > 0 && (
             <button
@@ -680,20 +761,28 @@ export default function KasirTab({
           <button
             type="button"
             onClick={() => setIsMobileCartOpen(true)}
-            className="w-full px-3.5 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xl flex items-center justify-between cursor-pointer"
+            className={`w-full px-3.5 py-2.5 rounded-2xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xl flex items-center justify-between cursor-pointer ${
+              isLega ? 'min-h-[54px]' : ''
+            }`}
           >
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center relative">
                 <ShoppingCart size={16} />
-                <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-zinc-950 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                  {totalItemsInCart}
-                </span>
+                {!simpleCashier && (
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-zinc-950 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {totalItemsInCart}
+                  </span>
+                )}
               </div>
               <div className="text-left">
                 <span className="text-[10px] block text-white/80 font-semibold uppercase leading-none">
                   Lihat Keranjang
                 </span>
-                <span className="text-sm font-extrabold tabular-nums">
+                <span
+                  className={`tabular-nums ${
+                    boldPrices ? 'text-base font-black' : 'text-sm font-extrabold'
+                  }`}
+                >
                   {formatIDR(totalTagihan)}
                 </span>
               </div>
@@ -717,16 +806,20 @@ export default function KasirTab({
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-zinc-100">
                   Keranjang
                 </h3>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-bold tabular-nums">
-                  {totalItemsInCart} Item
-                </span>
+                {!simpleCashier && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-bold tabular-nums">
+                    {totalItemsInCart} Item
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {cart.length > 0 && (
                   <button
                     type="button"
                     onClick={onClearCart}
-                    className="text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-[var(--accent-text)] cursor-pointer px-2 py-1"
+                    className={`text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-[var(--accent-text)] cursor-pointer px-2 py-1 ${
+                      isLega ? 'min-h-[44px]' : ''
+                    }`}
                   >
                     Kosongkan
                   </button>
@@ -734,7 +827,9 @@ export default function KasirTab({
                 <button
                   type="button"
                   onClick={() => setIsMobileCartOpen(false)}
-                  className="p-2 rounded-full border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 cursor-pointer"
+                  className={`p-2 rounded-full border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 cursor-pointer flex items-center justify-center ${
+                    isLega ? 'min-w-[44px] min-h-[44px]' : ''
+                  }`}
                   aria-label="Tutup keranjang"
                 >
                   <X size={16} />

@@ -23,10 +23,13 @@ export default function PesananTab({
   onOpenSettlement,
   onOpenReceiptModal,
   onRequestCompleteOrder,
+  displayPrefs,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const isLega = displayPrefs?.density === 'lega';
+  const boldPrices = Boolean(displayPrefs?.boldPrices);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -173,7 +176,11 @@ export default function PesananTab({
           <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">
             •
           </span>
-          <span className="text-[var(--accent-text)] font-extrabold">
+          <span
+            className={`text-[var(--accent-text)] ${
+              boldPrices ? 'text-sm font-black' : 'font-extrabold'
+            }`}
+          >
             Piutang: {formatIDR(totalRemainingAll)}
           </span>
         </div>
@@ -208,6 +215,8 @@ export default function PesananTab({
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  isLega ? 'min-h-[44px]' : ''
+                } ${
                   active
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700'
@@ -308,7 +317,11 @@ export default function PesananTab({
                         >
                           {payBadge.text}
                         </span>
-                        <p className="text-sm font-extrabold text-slate-900 dark:text-zinc-100 tabular-nums">
+                        <p
+                          className={`text-slate-900 dark:text-zinc-100 tabular-nums ${
+                            boldPrices ? 'text-base font-black' : 'text-sm font-extrabold'
+                          }`}
+                        >
                           Total: {formatIDR(order.total)}
                         </p>
                       </div>
@@ -333,7 +346,7 @@ export default function PesananTab({
                     </div>
 
                     {/* Daftar Item Menu + Catatan */}
-                    <div className="rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 p-3 space-y-1.5">
+                    <div className="rounded-xl bg-slate-50 dark:bg-zinc-800/60 hc-box border border-slate-100 dark:border-zinc-800 p-3 space-y-1.5">
                       {(order.items || []).map((item, idx) => (
                         <div key={idx} className="text-xs">
                           <div className="flex items-baseline justify-between gap-2">
@@ -343,7 +356,13 @@ export default function PesananTab({
                               </span>
                               {item.name}
                             </span>
-                            <span className="font-semibold text-slate-600 dark:text-zinc-300 tabular-nums whitespace-nowrap">
+                            <span
+                              className={`tabular-nums whitespace-nowrap ${
+                                boldPrices
+                                  ? 'font-black text-slate-900 dark:text-zinc-100'
+                                  : 'font-semibold text-slate-600 dark:text-zinc-300'
+                              }`}
+                            >
                               {formatIDR(item.price * item.qty)}
                             </span>
                           </div>
@@ -363,7 +382,9 @@ export default function PesananTab({
                       <button
                         type="button"
                         onClick={() => onOpenSettlement(order)}
-                        className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-extrabold transition-colors cursor-pointer min-h-[42px]"
+                        className={`flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-extrabold transition-colors cursor-pointer ${
+                          isLega ? 'min-h-[48px]' : 'min-h-[42px]'
+                        }`}
                       >
                         <CreditCard size={14} />
                         <span>Pelunasan</span>
@@ -373,7 +394,9 @@ export default function PesananTab({
                     <button
                       type="button"
                       onClick={() => onOpenReceiptModal(order, 'kasir')}
-                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold transition-colors cursor-pointer min-h-[42px]"
+                      className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold transition-colors cursor-pointer ${
+                        isLega ? 'min-h-[48px]' : 'min-h-[42px]'
+                      }`}
                     >
                       <Printer size={14} />
                       <span>Struk</span>
@@ -382,7 +405,9 @@ export default function PesananTab({
                     <button
                       type="button"
                       onClick={() => onOpenReceiptModal(order, 'dapur')}
-                      className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer min-h-[42px]"
+                      className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer ${
+                        isLega ? 'min-h-[48px]' : 'min-h-[42px]'
+                      }`}
                     >
                       <ChefHat size={14} />
                       <span>Dapur</span>
@@ -391,7 +416,9 @@ export default function PesananTab({
                     <button
                       type="button"
                       onClick={() => onRequestCompleteOrder(order)}
-                      className="flex-1 min-w-[125px] inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer min-h-[42px]"
+                      className={`flex-1 min-w-[125px] inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors cursor-pointer ${
+                        isLega ? 'min-h-[48px]' : 'min-h-[42px]'
+                      }`}
                     >
                       <CheckCircle2 size={14} />
                       <span>Tandai Selesai</span>

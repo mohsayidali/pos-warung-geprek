@@ -32,6 +32,13 @@ import {
   saveThemePrefs,
   applyThemeToDocument,
 } from './utils/theme';
+import {
+  DEFAULT_DISPLAY_PREFS,
+  loadDisplayPrefs,
+  saveDisplayPrefs,
+  applyDisplayPrefsToDocument,
+  playTouchFeedback,
+} from './utils/displayPrefs';
 
 const VALID_TABS = ['pos', 'pesanan', 'riwayat', 'menu', 'laporan'];
 
@@ -84,14 +91,24 @@ export default function App() {
   }, [activeTab]);
 
   const [theme, setTheme] = useState(loadThemePrefs);
+  const [displayPrefs, setDisplayPrefs] = useState(loadDisplayPrefs);
 
   useEffect(() => {
     applyThemeToDocument(theme);
     saveThemePrefs(theme);
   }, [theme]);
 
+  useEffect(() => {
+    applyDisplayPrefsToDocument(displayPrefs);
+    saveDisplayPrefs(displayPrefs);
+  }, [displayPrefs]);
+
   const handleUpdateTheme = useCallback((patch) => {
     setTheme((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateDisplayPrefs = useCallback((patch) => {
+    setDisplayPrefs((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const handleToggleThemeMode = useCallback(
@@ -188,6 +205,11 @@ export default function App() {
   const handleResetTheme = useCallback(() => {
     setTheme(DEFAULT_THEME);
     showToast('Tema dikembalikan ke pengaturan awal.', 'success');
+  }, [showToast]);
+
+  const handleResetDisplayPrefs = useCallback(() => {
+    setDisplayPrefs({ ...DEFAULT_DISPLAY_PREFS });
+    showToast('Setelan tampilan & kenyamanan dikembalikan ke standar.', 'success');
   }, [showToast]);
 
   useEffect(() => {
@@ -480,8 +502,24 @@ export default function App() {
   });
 
   // --- CART OPERATIONS ---
+  const executeRemoveCartItem = (cartId) => {
+    if (!cartId) return;
+    setCart((prev) => prev.filter((item) => item.cartId !== cartId));
+    setResetModalConfig({ isOpen: false, type: '', payload: null });
+  };
+
+  const executeClearCartOnly = () => {
+    setCart([]);
+    setCustomerName('');
+    setDeliveryAddress('');
+    setDeadlineAt('');
+    setDiscountValue(0);
+    setResetModalConfig({ isOpen: false, type: '', payload: null });
+  };
+
   const addToCart = (menu) => {
     if (!menu.isAvailable) return;
+    playTouchFeedback(displayPrefs.touchFeedback);
     setCart((prev) => {
       const existingIndex = prev.findIndex(
         (item) => item.id === menu.id && item.note === ''
@@ -499,21 +537,36 @@ export default function App() {
   };
 
   const updateQty = (cartId, delta) => {
+    const targetItem = cart.find((item) => item.cartId === cartId);
+    if (!targetItem) return;
+    const currentQty = Number(targetItem.qty) || 1;
+    const nextQty = currentQty + delta;
+
+    if (nextQty <= 0) {
+      if (displayPrefs.confirmDelete) {
+        setResetModalConfig({
+          isOpen: true,
+          type: 'remove_cart_item',
+          payload: targetItem,
+        });
+        return;
+      }
+      setCart((prev) => prev.filter((item) => item.cartId !== cartId));
+      return;
+    }
+
+    playTouchFeedback(displayPrefs.touchFeedback);
     setCart((prev) =>
-      prev
-        .map((item) => {
-          if (item.cartId === cartId) {
-            const currentQty = Number(item.qty) || 1;
-            const newQty = currentQty + delta;
-            return newQty > 0 ? { ...item, qty: newQty } : null;
-          }
-          return item;
-        })
-        .filter(Boolean)
+      prev.map((item) =>
+        item.cartId === cartId ? { ...item, qty: nextQty } : item
+      )
     );
   };
 
   const updateQtyDirect = (cartId, value) => {
+    if (value !== '' && Number(value) > 0) {
+      playTouchFeedback(displayPrefs.touchFeedback);
+    }
     setCart((prev) =>
       prev.map((item) => (item.cartId === cartId ? { ...item, qty: value } : item))
     );
@@ -526,15 +579,30 @@ export default function App() {
   };
 
   const removeFromCart = (cartId) => {
+    if (displayPrefs.confirmDelete) {
+      const targetItem = cart.find((item) => item.cartId === cartId);
+      if (targetItem) {
+        setResetModalConfig({
+          isOpen: true,
+          type: 'remove_cart_item',
+          payload: targetItem,
+        });
+        return;
+      }
+    }
     setCart((prev) => prev.filter((item) => item.cartId !== cartId));
   };
 
   const clearCart = () => {
-    setCart([]);
-    setCustomerName('');
-    setDeliveryAddress('');
-    setDeadlineAt('');
-    setDiscountValue(0);
+    if (displayPrefs.confirmDelete && cart.length > 0) {
+      setResetModalConfig({
+        isOpen: true,
+        type: 'clear_cart',
+        payload: null,
+      });
+      return;
+    }
+    executeClearCartOnly();
   };
 
   const subTotal = useMemo(
@@ -762,6 +830,7 @@ export default function App() {
     }
 
     setOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
+    playTouchFeedback(displayPrefs.touchFeedback);
     setShowCheckout(false);
     setCart([]);
     setCustomerName('');
@@ -833,6 +902,7 @@ export default function App() {
       )
     );
     setSettlementOrder(null);
+    playTouchFeedback(displayPrefs.touchFeedback);
     showToast(`Pelunasan pesanan ${order.id} berhasil disimpan.`, 'success');
   };
 
@@ -1091,6 +1161,7 @@ export default function App() {
             totalTagihan={totalTagihan}
             onOpenCheckout={handleOpenCheckout}
             theme={theme}
+            displayPrefs={displayPrefs}
           />
         )}
 
@@ -1106,6 +1177,7 @@ export default function App() {
                 payload: order,
               })
             }
+            displayPrefs={displayPrefs}
           />
         )}
 
@@ -1128,6 +1200,7 @@ export default function App() {
                 payload: order,
               })
             }
+            displayPrefs={displayPrefs}
           />
         )}
 
@@ -1138,6 +1211,7 @@ export default function App() {
             onOpenMenuModal={handleOpenMenuModal}
             onToggleMenuAvailability={toggleMenuAvailability}
             onDeleteMenu={handleDeleteMenu}
+            displayPrefs={displayPrefs}
           />
         )}
 
@@ -1181,6 +1255,7 @@ export default function App() {
         settings={settings}
         submittingOrder={submittingOrder}
         onConfirmPay={handleConfirmPay}
+        displayPrefs={displayPrefs}
       />
 
       <SettlementModal
@@ -1190,6 +1265,7 @@ export default function App() {
         submitting={submittingSettlement}
         onClose={() => setSettlementOrder(null)}
         onConfirmSettlement={handleConfirmSettlement}
+        displayPrefs={displayPrefs}
       />
 
       <UnifiedReceiptModal
@@ -1235,6 +1311,9 @@ export default function App() {
         theme={theme}
         onUpdateTheme={handleUpdateTheme}
         onResetTheme={handleResetTheme}
+        displayPrefs={displayPrefs}
+        onUpdateDisplayPrefs={handleUpdateDisplayPrefs}
+        onResetDisplayPrefs={handleResetDisplayPrefs}
         btStatus={btStatus}
         onConnectBluetooth={handleConnectBluetooth}
         userEmail={currentUser?.email}
@@ -1252,6 +1331,10 @@ export default function App() {
             ? executeClearTransactions
             : resetModalConfig.type === 'complete_order'
             ? () => executeCompletePreOrder(resetModalConfig.payload?.id)
+            : resetModalConfig.type === 'remove_cart_item'
+            ? () => executeRemoveCartItem(resetModalConfig.payload?.cartId)
+            : resetModalConfig.type === 'clear_cart'
+            ? executeClearCartOnly
             : () => executeDeleteSingleOrder(resetModalConfig.payload?.id)
         }
       />

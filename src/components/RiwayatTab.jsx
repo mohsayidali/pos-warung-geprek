@@ -29,8 +29,12 @@ export default function RiwayatTab({
   setSelectedPaymentFilter,
   onOpenReceiptModal,
   onDeleteOrder,
+  displayPrefs,
 }) {
   const [todayAnchor, setTodayAnchor] = useState(() => formatDateInput(new Date()));
+  const isLega = displayPrefs?.density === 'lega';
+  const boldPrices = Boolean(displayPrefs?.boldPrices);
+  const showButtonLabels = Boolean(displayPrefs?.showButtonLabels);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -195,7 +199,11 @@ export default function RiwayatTab({
           <span className="text-slate-300 dark:text-zinc-700 hidden sm:inline" aria-hidden="true">
             •
           </span>
-          <span className="text-[var(--accent-text)] font-extrabold">
+          <span
+            className={`text-[var(--accent-text)] ${
+              boldPrices ? 'text-sm font-black' : 'font-extrabold'
+            }`}
+          >
             {formatIDR(totalRevenue)}
           </span>
         </div>
@@ -231,6 +239,8 @@ export default function RiwayatTab({
                   type="button"
                   onClick={() => applyPreset(p.id)}
                   className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer text-center ${
+                    isLega ? 'min-h-[44px]' : ''
+                  } ${
                     isActive
                       ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-xs'
                       : 'border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200'
@@ -341,7 +351,11 @@ export default function RiwayatTab({
                   </div>
 
                   <div className="text-right">
-                    <p className="text-sm font-extrabold text-slate-900 dark:text-zinc-100 tabular-nums">
+                    <p
+                      className={`text-slate-900 dark:text-zinc-100 tabular-nums ${
+                        boldPrices ? 'text-base font-black' : 'text-sm font-extrabold'
+                      }`}
+                    >
                       {formatIDR(order.total)}
                     </p>
                     <span
@@ -382,7 +396,9 @@ export default function RiwayatTab({
                   <button
                     type="button"
                     onClick={() => onOpenReceiptModal(order, 'kasir')}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold cursor-pointer"
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold cursor-pointer ${
+                      isLega ? 'min-h-[48px]' : ''
+                    }`}
                   >
                     <Printer size={13} />
                     <span>Struk</span>
@@ -390,7 +406,9 @@ export default function RiwayatTab({
                   <button
                     type="button"
                     onClick={() => onOpenReceiptModal(order, 'dapur')}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer ${
+                      isLega ? 'min-h-[48px]' : ''
+                    }`}
                   >
                     <ChefHat size={13} />
                     <span>Dapur</span>
@@ -398,11 +416,14 @@ export default function RiwayatTab({
                   <button
                     type="button"
                     onClick={() => onDeleteOrder(order)}
-                    className="p-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white cursor-pointer"
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white text-xs font-bold cursor-pointer ${
+                      isLega ? 'min-h-[48px] px-3' : showButtonLabels ? 'py-2 px-2.5' : 'p-2'
+                    }`}
                     title="Hapus Nota"
                     aria-label={`Hapus ${order.id}`}
                   >
                     <Trash2 size={15} />
+                    {showButtonLabels && <span>Hapus</span>}
                   </button>
                 </div>
               </div>
@@ -512,7 +533,11 @@ export default function RiwayatTab({
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right font-extrabold text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums">
+                      <td
+                        className={`py-3 px-4 text-right text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums ${
+                          boldPrices ? 'text-sm font-black' : 'font-extrabold'
+                        }`}
+                      >
                         <div>{formatIDR(order.total)}</div>
                         {(preOrder || order.paymentStatus !== 'Lunas') && (
                           <span
@@ -534,7 +559,9 @@ export default function RiwayatTab({
                           <button
                             type="button"
                             onClick={() => onOpenReceiptModal(order, 'kasir')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-bold transition-colors cursor-pointer"
+                            className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-bold transition-colors cursor-pointer ${
+                              isLega ? 'min-h-[48px] px-3' : ''
+                            }`}
                             title="Cetak Ulang Struk Kasir"
                           >
                             <Printer size={12} />
@@ -543,7 +570,9 @@ export default function RiwayatTab({
                           <button
                             type="button"
                             onClick={() => onOpenReceiptModal(order, 'dapur')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                            className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition-colors cursor-pointer ${
+                              isLega ? 'min-h-[48px] px-3' : ''
+                            }`}
                             title="Cetak Ulang Tiket Dapur"
                           >
                             <ChefHat size={12} />
@@ -552,10 +581,13 @@ export default function RiwayatTab({
                           <button
                             type="button"
                             onClick={() => onDeleteOrder(order)}
-                            className="p-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white transition-colors cursor-pointer"
+                            className={`inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white text-[11px] font-bold transition-colors cursor-pointer ${
+                              isLega ? 'min-h-[48px] px-3' : showButtonLabels ? 'px-2 py-1.5' : 'p-1.5'
+                            }`}
                             title="Hapus Nota"
                           >
                             <Trash2 size={13} />
+                            {showButtonLabels && <span>Hapus</span>}
                           </button>
                         </div>
                       </td>

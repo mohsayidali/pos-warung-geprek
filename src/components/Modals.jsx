@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Save,
   CalendarClock,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   formatIDR,
@@ -35,6 +36,7 @@ import {
   isPreOrder,
 } from '../utils/formatters';
 import { THEME_PRESETS } from '../utils/theme';
+import DisplayComfortPanel from './DisplayComfortPanel';
 
 /* 1. MODAL PEMBAYARAN (CHECKOUT) */
 export function CheckoutModal({
@@ -59,9 +61,12 @@ export function CheckoutModal({
   settings,
   submittingOrder,
   onConfirmPay,
+  displayPrefs,
 }) {
   if (!isOpen) return null;
 
+  const isLega = displayPrefs?.density === 'lega';
+  const boldPrices = Boolean(displayPrefs?.boldPrices);
   const isPreOrderMode = orderType === 'Pesanan';
   const orderTypeDisplay =
     (orderType === 'Delivery' || orderType === 'Pesanan') &&
@@ -174,7 +179,13 @@ export function CheckoutModal({
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-center px-8 truncate">
             Total Tagihan · {customerName.trim() || 'Pelanggan'} ({orderTypeDisplay})
           </p>
-          <h3 className="text-2xl sm:text-3xl font-extrabold text-center text-white mt-1 tabular-nums">
+          <h3
+            className={`text-center text-white mt-1 tabular-nums ${
+              boldPrices
+                ? 'text-3xl sm:text-4xl font-black'
+                : 'text-2xl sm:text-3xl font-extrabold'
+            }`}
+          >
             {formatIDR(totalTagihan)}
           </h3>
           {calculatedDiscount > 0 && (
@@ -208,6 +219,8 @@ export function CheckoutModal({
                         type="button"
                         onClick={() => handleSelectPreOrderOption(opt.id)}
                         className={`p-2.5 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                          isLega ? 'min-h-[54px]' : ''
+                        } ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
                             : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
@@ -285,7 +298,11 @@ export function CheckoutModal({
                       <span className="text-amber-800 dark:text-amber-300">
                         Sisa Tagihan (Saat Ambil)
                       </span>
-                      <span className="text-sm font-black text-amber-900 dark:text-amber-100">
+                      <span
+                        className={`text-amber-900 dark:text-amber-100 ${
+                          boldPrices ? 'text-base font-black' : 'text-sm font-black'
+                        }`}
+                      >
                         {formatIDR(remainingBill)}
                       </span>
                     </div>
@@ -335,6 +352,8 @@ export function CheckoutModal({
                           setCashGiven(amountDueNow);
                         }}
                         className={`p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                          isLega ? 'min-h-[54px]' : ''
+                        } ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
                             : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
@@ -371,6 +390,8 @@ export function CheckoutModal({
                           type="button"
                           onClick={() => setCashGiven(nom.value)}
                           className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                            isLega ? 'min-h-[48px]' : ''
+                          } ${
                             cashGiven === nom.value
                               ? 'bg-slate-900 dark:bg-zinc-100 border-slate-900 dark:border-zinc-100 text-white dark:text-zinc-900'
                               : 'bg-slate-50 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-600'
@@ -409,7 +430,11 @@ export function CheckoutModal({
                       <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
                         Kembalian
                       </span>
-                      <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                      <span
+                        className={`text-emerald-600 dark:text-emerald-400 ${
+                          boldPrices ? 'text-2xl font-black' : 'text-xl font-extrabold'
+                        }`}
+                      >
                         {formatIDR(Math.max(0, kembalian))}
                       </span>
                     </div>
@@ -462,7 +487,9 @@ export function CheckoutModal({
             type="button"
             disabled={!canConfirm}
             onClick={onConfirmPay}
-            className="w-full py-3.5 px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-slate-300 dark:disabled:bg-zinc-800 disabled:text-slate-500 dark:disabled:text-zinc-600 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums min-h-[46px]"
+            className={`w-full py-3.5 px-4 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:bg-slate-300 dark:disabled:bg-zinc-800 disabled:text-slate-500 dark:disabled:text-zinc-600 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums ${
+              isLega ? 'min-h-[52px]' : 'min-h-[46px]'
+            }`}
           >
             <CreditCard size={17} />
             <span>
@@ -942,6 +969,9 @@ function SettingsModalBody({
   theme,
   onUpdateTheme,
   onResetTheme,
+  displayPrefs,
+  onUpdateDisplayPrefs,
+  onResetDisplayPrefs,
   btStatus,
   onConnectBluetooth,
   userEmail,
@@ -970,12 +1000,17 @@ function SettingsModalBody({
   const SECTION_TABS = [
     { id: 'profil', label: 'Profil & Bayar', icon: Store },
     { id: 'tema', label: 'Tampilan & Tema', icon: Palette },
+    { id: 'kenyamanan', label: 'Kenyamanan', icon: SlidersHorizontal },
     { id: 'sistem', label: 'Sistem & Data', icon: Database },
   ];
 
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center sm:p-4">
-      <div className="w-full sm:max-w-2xl bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 flex flex-col max-h-[92vh] overflow-hidden">
+      <div
+        className={`w-full bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 flex flex-col max-h-[92vh] overflow-hidden transition-[max-width] duration-200 ${
+          activeSection === 'kenyamanan' ? 'sm:max-w-5xl' : 'sm:max-w-2xl'
+        }`}
+      >
         {/* Header Modal */}
         <div className="bg-zinc-950 text-white px-5 py-3.5 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
@@ -995,7 +1030,7 @@ function SettingsModalBody({
 
         {/* Sub-Tab Navigasi */}
         <div className="px-4 sm:px-5 pt-3 pb-2.5 bg-slate-50 dark:bg-zinc-950/60 border-b border-slate-200 dark:border-zinc-800 flex-shrink-0">
-          <div className="grid grid-cols-3 gap-1.5 bg-slate-200/70 dark:bg-zinc-800 p-1 rounded-xl">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-200/70 dark:bg-zinc-800 p-1 rounded-xl">
             {SECTION_TABS.map((t) => {
               const Icon = t.icon;
               const active = activeSection === t.id;
@@ -1353,35 +1388,9 @@ function SettingsModalBody({
                 </div>
               </div>
 
-              {/* Kepadatan Menu & Toggle Fitur */}
+              {/* Toggle Fitur Kasir & Reset Tema */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800 space-y-3">
-                <div>
-                  <h3 className="text-xs font-extrabold text-slate-800 dark:text-zinc-100 mb-2">
-                    Kepadatan Kartu Menu Kasir
-                  </h3>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { id: 'compact', label: 'Ringkas' },
-                      { id: 'normal', label: 'Normal' },
-                      { id: 'comfortable', label: 'Lega (Sentuh)' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onUpdateTheme({ density: opt.id })}
-                        className={`py-2 px-2 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          theme.density === opt.id
-                            ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-200 dark:border-zinc-700/60 space-y-2.5">
+                <div className="space-y-2.5">
                   <label className="flex items-center justify-between gap-3 cursor-pointer">
                     <div>
                       <p className="text-xs font-bold text-slate-800 dark:text-zinc-100">
@@ -1421,7 +1430,15 @@ function SettingsModalBody({
                   </label>
                 </div>
 
-                <div className="pt-2 border-t border-slate-200 dark:border-zinc-700/60 flex justify-end">
+                <div className="pt-2 border-t border-slate-200 dark:border-zinc-700/60 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('kenyamanan')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-bold cursor-pointer hover:opacity-90"
+                  >
+                    <SlidersHorizontal size={12} />
+                    <span>Atur Ukuran Huruf &amp; Kenyamanan</span>
+                  </button>
                   <button
                     type="button"
                     onClick={onResetTheme}
@@ -1433,6 +1450,15 @@ function SettingsModalBody({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB 3: KUSTOMISASI TAMPILAN & KENYAMANAN (RAMAH ORANG TUA) */}
+          {activeSection === 'kenyamanan' && (
+            <DisplayComfortPanel
+              displayPrefs={displayPrefs}
+              onUpdateDisplayPrefs={onUpdateDisplayPrefs}
+              onResetDisplayPrefs={onResetDisplayPrefs}
+            />
           )}
 
           {/* TAB 3: SISTEM, PRINTER, AKUN & RESET */}
@@ -1562,6 +1588,8 @@ function SettingsModalBody({
               <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
                 {activeSection === 'tema'
                   ? 'Perubahan tema langsung diterapkan'
+                  : activeSection === 'kenyamanan'
+                  ? 'Tersimpan lokal di perangkat ini'
                   : 'Pengaturan perangkat & akun'}
               </span>
               <button
@@ -1589,6 +1617,8 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
   if (!config.isOpen) return null;
 
   const isCompleteOrder = config.type === 'complete_order';
+  const isRemoveCartItem = config.type === 'remove_cart_item';
+  const isClearCart = config.type === 'clear_cart';
 
   return (
     <div className="fixed inset-0 bg-black/70 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
@@ -1616,6 +1646,10 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
             ? 'Clear Semua Transaksi?'
             : isCompleteOrder
             ? `Tandai Pesanan ${config.payload?.id} Selesai?`
+            : isRemoveCartItem
+            ? `Hapus ${config.payload?.name || 'Item'}?`
+            : isClearCart
+            ? 'Kosongkan Keranjang?'
             : `Hapus Order ${config.payload?.id}?`}
         </h3>
 
@@ -1630,6 +1664,10 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
                   ? ' Catatan: status pembayaran pesanan ini masih belum lunas.'
                   : ''
               }`
+            : isRemoveCartItem
+            ? `Pengaman salah pencet aktif. Item "${config.payload?.name || 'Menu'}" (${config.payload?.qty || 1}x) akan dihapus dari keranjang.`
+            : isClearCart
+            ? 'Pengaman salah pencet aktif. Semua item di keranjang saat ini akan dihapus.'
             : `Nota pesanan ${config.payload?.id} atas nama "${config.payload?.customerName}" (${formatIDR(config.payload?.total || 0)}) akan dihapus permanen.`}
         </p>
 
@@ -1637,20 +1675,24 @@ export function ConfirmResetModal({ config, onCancel, onConfirm }) {
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-200 cursor-pointer"
+            className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-200 cursor-pointer min-h-[44px]"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`flex-1 py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer ${
+            className={`flex-1 py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer min-h-[44px] ${
               isCompleteOrder
                 ? 'bg-emerald-600 hover:bg-emerald-700'
                 : 'bg-red-600 hover:bg-red-700'
             }`}
           >
-            {isCompleteOrder ? 'Ya, Selesai' : 'Ya, Hapus'}
+            {isCompleteOrder
+              ? 'Ya, Selesai'
+              : isClearCart
+              ? 'Ya, Kosongkan'
+              : 'Ya, Hapus'}
           </button>
         </div>
       </div>
@@ -1665,7 +1707,10 @@ function SettlementModalBody({
   submitting,
   onClose,
   onConfirmSettlement,
+  displayPrefs,
 }) {
+  const isLega = displayPrefs?.density === 'lega';
+  const boldPrices = Boolean(displayPrefs?.boldPrices);
   const remaining = Math.max(
     0,
     Number(order.remainingAmount ?? order.total) || 0
@@ -1719,7 +1764,13 @@ function SettlementModalBody({
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 text-center px-8 truncate">
             Pelunasan · {order.id} · {order.customerName}
           </p>
-          <h3 className="text-2xl sm:text-3xl font-extrabold text-center text-white mt-1 tabular-nums">
+          <h3
+            className={`text-center text-white mt-1 tabular-nums ${
+              boldPrices
+                ? 'text-3xl sm:text-4xl font-black'
+                : 'text-2xl sm:text-3xl font-extrabold'
+            }`}
+          >
             {formatIDR(remaining)}
           </h3>
           <div className="mt-1.5 flex items-center justify-center flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-zinc-300 tabular-nums">
@@ -1757,6 +1808,8 @@ function SettlementModalBody({
                       setCashGiven(remaining);
                     }}
                     className={`p-2.5 sm:p-3 rounded-2xl border-2 text-left transition-colors cursor-pointer ${
+                      isLega ? 'min-h-[54px]' : ''
+                    } ${
                       active
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-slate-900 dark:text-zinc-100'
                         : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 text-slate-700 dark:text-zinc-300'
@@ -1793,6 +1846,8 @@ function SettlementModalBody({
                       type="button"
                       onClick={() => setCashGiven(nom.value)}
                       className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                        isLega ? 'min-h-[48px]' : ''
+                      } ${
                         cashGiven === nom.value
                           ? 'bg-slate-900 dark:bg-zinc-100 border-slate-900 dark:border-zinc-100 text-white dark:text-zinc-900'
                           : 'bg-slate-50 dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 hover:border-slate-300 dark:hover:border-zinc-600'
@@ -1831,7 +1886,11 @@ function SettlementModalBody({
                   <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
                     Kembalian
                   </span>
-                  <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                  <span
+                    className={`text-emerald-600 dark:text-emerald-400 ${
+                      boldPrices ? 'text-2xl font-black' : 'text-xl font-extrabold'
+                    }`}
+                  >
                     {formatIDR(Math.max(0, kembalian))}
                   </span>
                 </div>
@@ -1887,7 +1946,9 @@ function SettlementModalBody({
                 cashGiven: method === 'Tunai' ? cashGiven : remaining,
               })
             }
-            className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-zinc-800 disabled:text-slate-500 dark:disabled:text-zinc-600 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums min-h-[46px]"
+            className={`w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 dark:disabled:bg-zinc-800 disabled:text-slate-500 dark:disabled:text-zinc-600 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed tabular-nums ${
+              isLega ? 'min-h-[52px]' : 'min-h-[46px]'
+            }`}
           >
             <CreditCard size={17} />
             <span>
