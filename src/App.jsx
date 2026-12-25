@@ -21,7 +21,7 @@ import {
 import { getTodayFormattedDate } from './utils/formatters';
 import {
   connectBluetoothDevice,
-  buildCustomerReceiptEscPos,
+  buildCustomerReceiptEscPosBytes,
   buildKitchenTicketEscPos,
   sendEscPosToCharOrFallback,
 } from './utils/bluetoothPrinter';
@@ -72,6 +72,7 @@ const mapOrderRow = (o) => {
     items: o.items || [],
     subTotal: Number(o.sub_total) || 0,
     discountAmount: Number(o.discount_amount) || 0,
+    voucherCode: o.voucher_code || o.voucherCode || '',
     extraCharge: Number(o.extra_charge) || 0,
     total,
     method: o.method || o.payment_method || '',
@@ -189,6 +190,7 @@ export default function App() {
 
   const [menus, setMenus] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [categoriesRecords, setCategoriesRecords] = useState([]);
   const [categoriesList, setCategoriesList] = useState([
     'Makanan',
     'Minuman',
@@ -248,9 +250,17 @@ export default function App() {
   }, []);
 
   const fetchCategories = useCallback(async () => {
-    const { data } = await supabase.from('categories').select('name');
-    if (data && data.length > 0) {
-      setCategoriesList(data.map((c) => c.name));
+    const { data, error } = await supabase
+      .from('categories')
+      .select('id, name')
+      .order('id', { ascending: true });
+    if (!error && data) {
+      setCategoriesRecords(data);
+      if (data.length > 0) {
+        setCategoriesList(data.map((c) => c.name));
+      } else {
+        setCategoriesList([]);
+      }
     }
   }, []);
 
@@ -498,8 +508,11 @@ export default function App() {
     if (!char || !btDevice?.gatt?.connected) {
       char = await handleConnectBluetooth();
     }
-    const text = buildCustomerReceiptEscPos(orderReceipt, settings);
-    await sendEscPosToCharOrFallback(char, text);
+    const payload = await buildCustomerReceiptEscPosBytes(
+      orderReceipt,
+      settings
+    );
+    await sendEscPosToCharOrFallback(char, payload);
   };
 
   const handlePrintKitchenBT = async (orderTicket) => {
@@ -1120,6 +1133,145 @@ export default function App() {
     await fetchMenus();
   };
 
+  const handleAddCategory = useCallback(
+    async (rawName) => {
+      const trimmed = String(rawName || '').trim();
+      if (!trimmed) return false;
+      const exists = categoriesRecords.some(
+        (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exists) {
+        showToast(`Kategori "${trimmed}" sudah ada.`, 'error');
+        return false;
+      }
+
+      const { data, error } = await supabase
+        .from('categories')
+        .insert([{ name: trimmed }])
+        .select('id, name')
+        .single();
+
+      if (error) {
+        showToast('Gagal menambah kategori: ' + error.message, 'error');
+        return false;
+      }
+
+      if (data) {
+        setCategoriesRecords((prev) => [...prev, data]);
+        setCategoriesList((prev) => [...prev, data.name]);
+      } else {
+        await fetchCategories();
+      }
+      showToast(`Kategori "${trimmed}" berhasil ditambahkan.`, 'success');
+      return true;
+    },
+    [categoriesRecords, fetchCategories, showToast]
+  );
+
+  const handleRenameCategory = useCallback(
+    async (cat, rawNewName) => {
+      const oldName = cat.name;
+      const newName = String(rawNewName || '').trim();
+      if (!newName) return false;
+
+      const duplicate = categoriesRecords.some(
+        (c) =>
+          c.id !== cat.id && c.name.toLowerCase() === newName.toLowerCase()
+      );
+      if (duplicate) {
+        showToast(`Nama kategori "${newName}" sudah dipakai.`, 'error');
+        return false;
+      }
+
+      const { error: catErr } = await supabase
+        .from('categories')
+        .update({ name: newName })
+        .eq('id', cat.id);
+
+      if (catErr) {
+        showToast('Gagal mengubah nama kategori: ' + catErr.message, 'error');
+        return false;
+      }
+
+      const { error: menuErr } = await supabase
+        .from('menus')
+        .update({ category: newName })
+        .eq('category', oldName);
+
+      if (menuErr) {
+        showToast(
+          'Kategori berubah, namun gagal menyinkronkan menu: ' +
+            menuErr.message,
+          'error'
+        );
+        await fetchCategories();
+        await fetchMenus();
+        return false;
+      }
+
+      const affectedCount = menus.filter((m) => m.category === oldName).length;
+      setCategoriesRecords((prev) =>
+        prev.map((c) => (c.id === cat.id ? { ...c, name: newName } : c))
+      );
+      setCategoriesList((prev) =>
+        prev.map((name) => (name === oldName ? newName : name))
+      );
+      setMenus((prev) =>
+        prev.map((m) =>
+          m.category === oldName ? { ...m, category: newName } : m
+        )
+      );
+      setSelectedCategoryTab((prev) => (prev === oldName ? newName : prev));
+
+      showToast(
+        affectedCount > 0
+          ? `Kategori diubah ke "${newName}" (${affectedCount} menu ikut diperbarui).`
+          : `Kategori diubah ke "${newName}".`,
+        'success'
+      );
+      return true;
+    },
+    [
+      categoriesRecords,
+      menus,
+      fetchCategories,
+      fetchMenus,
+      showToast,
+      setSelectedCategoryTab,
+    ]
+  );
+
+  const handleDeleteCategory = useCallback(
+    async (cat) => {
+      const usedCount = menus.filter((m) => m.category === cat.name).length;
+      if (usedCount > 0) {
+        showToast(
+          'Pindahkan atau ubah kategori menu terlebih dahulu.',
+          'error'
+        );
+        return false;
+      }
+
+      const { error } = await supabase
+        .from('categories')
+        .delete()
+        .eq('id', cat.id);
+
+      if (error) {
+        showToast('Gagal menghapus kategori: ' + error.message, 'error');
+        return false;
+      }
+
+      setCategoriesRecords((prev) => prev.filter((c) => c.id !== cat.id));
+      setCategoriesList((prev) => prev.filter((name) => name !== cat.name));
+      setSelectedCategoryTab((prev) => (prev === cat.name ? 'Semua' : prev));
+
+      showToast(`Kategori "${cat.name}" berhasil dihapus.`, 'success');
+      return true;
+    },
+    [menus, showToast, setSelectedCategoryTab]
+  );
+
   const handleImageUpload = (e, callback) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1296,9 +1448,14 @@ export default function App() {
           <MenuTab
             menus={menus}
             categoriesList={categoriesList}
+            categoriesRecords={categoriesRecords}
             onOpenMenuModal={handleOpenMenuModal}
             onToggleMenuAvailability={toggleMenuAvailability}
             onDeleteMenu={handleDeleteMenu}
+            onAddCategory={handleAddCategory}
+            onRenameCategory={handleRenameCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onRefreshCategories={fetchCategories}
             displayPrefs={displayPrefs}
           />
         )}

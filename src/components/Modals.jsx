@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   X,
   CreditCard,
@@ -28,14 +28,17 @@ import {
   CalendarClock,
   SlidersHorizontal,
   TicketPercent,
+  ChevronDown,
+  Plus,
 } from 'lucide-react';
 import {
   formatIDR,
   isImageSource,
   formatDeadlineDateTime,
   getOrderPaidAmount,
-  isPreOrder,
+  getReceiptOrderDetails,
 } from '../utils/formatters';
+import { buildCustomerReceiptLines } from '../utils/bluetoothPrinter';
 import { THEME_PRESETS } from '../utils/theme';
 import DisplayComfortPanel from './DisplayComfortPanel';
 import VoucherPanel from './VoucherPanel';
@@ -511,6 +514,22 @@ export function CheckoutModal({
 }
 
 /* 2. MODAL STRUK GABUNGAN (STRUK KASIR | STRUK DAPUR) */
+function ReceiptLogo({ src, alt }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || !isImageSource(src) || failed) return null;
+  return (
+    <div className="flex justify-center mb-2">
+      <img
+        src={src}
+        alt={alt || 'Logo Warung'}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-16 h-16 object-contain grayscale contrast-125 print:grayscale"
+      />
+    </div>
+  );
+}
+
 export function UnifiedReceiptModal({
   isOpen,
   order,
@@ -522,6 +541,12 @@ export function UnifiedReceiptModal({
   onPrintKitchenBT,
 }) {
   if (!isOpen || !order) return null;
+
+  const receiptLines =
+    activeTab === 'kasir' ? buildCustomerReceiptLines(order, settings) : [];
+  const kitchenDetails =
+    activeTab === 'dapur' ? getReceiptOrderDetails(order) : null;
+  const receiptLogoSrc = settings.profilePic || settings.profile_pic || '';
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-xs z-[60] flex items-center justify-center p-3 sm:p-4 overflow-y-auto print-modal-overlay">
@@ -575,150 +600,45 @@ export function UnifiedReceiptModal({
 
         {/* Preview Konten Thermal (Tetap Kertas Putih Akurat) */}
         <div className="p-4 sm:p-6 max-h-[68vh] overflow-y-auto bg-slate-100 dark:bg-zinc-950 custom-scrollbar print:p-0 print:max-h-none print:overflow-visible print:bg-white">
-          <div className="bg-white text-black p-5 rounded-xl border border-slate-200 font-mono text-xs shadow-xs mx-auto max-w-[340px] print-receipt-area print:border-none print:shadow-none">
+          <div
+            className={`bg-white text-black rounded-xl border border-slate-200 font-mono shadow-xs mx-auto print-receipt-area print:border-none print:shadow-none print:rounded-none ${
+              activeTab === 'kasir'
+                ? 'p-4 sm:p-5 w-fit max-w-full overflow-x-auto print:p-1 print:mx-0'
+                : 'p-5 text-xs max-w-[340px]'
+            }`}
+          >
             {activeTab === 'kasir' ? (
-              <>
-                <div className="text-center border-b-2 border-dashed border-slate-300 pb-3 mb-3">
-                  <h2 className="text-base font-black uppercase tracking-wide">
-                    {settings.storeName || 'WARUNG COBEK GEPREK'}
-                  </h2>
-                  {settings.phone && (
-                    <p className="text-[11px] font-semibold mt-0.5">
-                      Telp: {settings.phone}
-                    </p>
-                  )}
-                  <p className="text-[10px] mt-1 text-slate-600">
-                    ID: {order.id} ·{' '}
-                    {new Date(order.date).toLocaleString('id-ID')}
-                  </p>
-                </div>
-
-                <div className="mb-3 text-[11px] space-y-0.5">
-                  <p>
-                    <span className="font-bold">Pelanggan:</span>{' '}
-                    {order.customerName || 'Pelanggan'}
-                  </p>
-                  <p>
-                    <span className="font-bold">Tipe/Alamat:</span>{' '}
-                    {order.address || 'Di Tempat'}
-                  </p>
-                  {order.deadlineAt && (
-                    <p className="font-bold text-slate-900">
-                      <span>Deadline:</span>{' '}
-                      {formatDeadlineDateTime(order.deadlineAt)}
-                    </p>
-                  )}
-                </div>
-
-                <div className="border-y-2 border-dashed border-slate-300 py-3 mb-3 space-y-2">
-                  {(order.items || []).map((item, idx) => (
-                    <div key={idx}>
-                      <div className="font-bold">{item.name}</div>
-                      <div className="flex justify-between text-[11px] tabular-nums">
-                        <span>
-                          {item.qty} x {formatIDR(item.price)}
-                        </span>
-                        <span className="font-bold">
-                          {formatIDR(item.price * item.qty)}
-                        </span>
-                      </div>
-                      {item.note && (
-                        <div className="text-[10px] italic text-slate-600 pl-2">
-                          * {item.note}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-1 text-[11px] tabular-nums">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span>{formatIDR(order.subTotal)}</span>
+              <div className="w-[32ch] mx-auto text-[11px] sm:text-xs leading-[1.4] tabular-nums select-text">
+                <ReceiptLogo
+                  key={receiptLogoSrc}
+                  src={receiptLogoSrc}
+                  alt={settings.storeName}
+                />
+                {receiptLines.map((line, idx) => (
+                  <div
+                    key={idx}
+                    className={`whitespace-pre ${
+                      line.align === 'center' ? 'text-center' : 'text-left'
+                    } ${
+                      line.large || line.total
+                        ? 'font-black'
+                        : line.bold
+                        ? 'font-bold'
+                        : 'font-normal'
+                    } ${line.divider ? 'text-slate-400 my-0.5 select-none' : ''} ${
+                      line.italic ? 'italic' : ''
+                    } ${
+                      line.danger
+                        ? 'text-red-600 print:text-black'
+                        : line.muted
+                        ? 'text-slate-600 print:text-black'
+                        : 'text-black'
+                    }`}
+                  >
+                    {line.text}
                   </div>
-                  {order.discountAmount > 0 && (
-                    <div className="flex justify-between text-red-600 font-bold">
-                      <span>Diskon</span>
-                      <span>-{formatIDR(order.discountAmount)}</span>
-                    </div>
-                  )}
-                  {order.extraCharge > 0 && (
-                    <div className="flex justify-between">
-                      <span>Biaya Tambahan</span>
-                      <span>{formatIDR(order.extraCharge)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between font-black text-sm pt-2 mt-2 border-t border-slate-300">
-                    <span>TOTAL</span>
-                    <span>{formatIDR(order.total)}</span>
-                  </div>
-
-                  {(isPreOrder(order) ||
-                    (order.paymentStatus &&
-                      order.paymentStatus !== 'Lunas')) && (
-                    <div className="pt-2 border-t border-dashed border-slate-300 space-y-1">
-                      <div className="flex justify-between font-bold">
-                        <span>Status Bayar</span>
-                        <span className="uppercase">
-                          {order.paymentStatus || 'Lunas'}
-                        </span>
-                      </div>
-                      {order.paymentStatus === 'DP' && (
-                        <>
-                          <div className="flex justify-between">
-                            <span>DP Dibayar</span>
-                            <span className="font-bold">
-                              {formatIDR(order.dpAmount || 0)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between font-black text-red-600">
-                            <span>Sisa Tagihan</span>
-                            <span>{formatIDR(order.remainingAmount || 0)}</span>
-                          </div>
-                        </>
-                      )}
-                      {order.paymentStatus === 'Belum Bayar' && (
-                        <div className="flex justify-between font-black text-red-600">
-                          <span>Sisa Tagihan</span>
-                          <span>
-                            {formatIDR(order.remainingAmount ?? order.total)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {order.paymentStatus !== 'Belum Bayar' && (
-                    <>
-                      <div className="flex justify-between pt-2 border-t border-dashed border-slate-300">
-                        <span>Metode Bayar</span>
-                        <span className="font-bold uppercase">
-                          {order.method}
-                        </span>
-                      </div>
-                      {order.method === 'Tunai' && (
-                        <>
-                          <div className="flex justify-between">
-                            <span>Tunai</span>
-                            <span>{formatIDR(order.cashGiven)}</span>
-                          </div>
-                          <div className="flex justify-between font-bold">
-                            <span>Kembali</span>
-                            <span>{formatIDR(order.kembalian)}</span>
-                          </div>
-                        </>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="text-center mt-4 pt-3 border-t border-dashed border-slate-300">
-                  <p className="font-bold">*** TERIMA KASIH ***</p>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Simpan struk ini sebagai bukti pembayaran.
-                  </p>
-                </div>
-              </>
+                ))}
+              </div>
             ) : (
               <>
                 <div className="text-center border-b-2 border-dashed border-slate-400 pb-3 mb-3">
@@ -740,8 +660,18 @@ export function UnifiedReceiptModal({
                     PEMESAN: {order.customerName || 'Pelanggan'}
                   </p>
                   <p className="font-bold">
-                    TIPE: {order.address || 'Di Tempat'}
+                    TIPE: {kitchenDetails?.typeLabel || 'Di Tempat'}
                   </p>
+                  {kitchenDetails?.customerPhone && (
+                    <p className="font-bold tabular-nums">
+                      NO. WA: {kitchenDetails.customerPhone}
+                    </p>
+                  )}
+                  {kitchenDetails?.cleanAddress && (
+                    <p className="font-semibold break-words">
+                      ALAMAT: {kitchenDetails.cleanAddress}
+                    </p>
+                  )}
                   {order.deadlineAt && (
                     <p className="font-black text-red-700 pt-0.5">
                       DEADLINE: {formatDeadlineDateTime(order.deadlineAt)}
@@ -801,6 +731,114 @@ export function UnifiedReceiptModal({
 }
 
 /* 3. MODAL TAMBAH / EDIT MENU */
+function CategoryDropdown({ value, options, onSelect, onCreateNew }) {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const handlePointerDown = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+          open
+            ? 'border-[var(--accent)] bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 ring-2 ring-[var(--accent)]/15'
+            : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:border-slate-300 dark:hover:border-zinc-600 text-slate-900 dark:text-zinc-100'
+        }`}
+      >
+        <span className="truncate">{value || 'Pilih kategori'}</span>
+        <ChevronDown
+          size={15}
+          className={`flex-shrink-0 text-slate-400 dark:text-zinc-500 transition-transform duration-200 ${
+            open ? 'rotate-180 text-[var(--accent-text)]' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl overflow-hidden"
+        >
+          <div className="max-h-60 overflow-y-auto custom-scrollbar p-1.5 space-y-0.5">
+            {options.length === 0 ? (
+              <div className="px-3 py-2.5 text-[11px] font-medium text-slate-400 dark:text-zinc-500 text-center">
+                Belum ada kategori
+              </div>
+            ) : (
+              options.map((cat) => {
+                const isSelected = cat === value;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onSelect(cat);
+                      setOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
+                        : 'text-slate-700 dark:text-zinc-200 font-semibold hover:bg-slate-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <span className="truncate">{cat}</span>
+                    {isSelected && <Check size={14} className="flex-shrink-0" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-zinc-800 p-1.5 bg-slate-50/80 dark:bg-zinc-950/60">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onCreateNew();
+              }}
+              className="w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold text-[var(--accent-text)] hover:bg-[var(--accent-soft)] flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>Kategori Baru...</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MenuFormModal({
   isOpen,
   editingMenu,
@@ -868,41 +906,37 @@ export function MenuFormModal({
                 <label className="text-xs font-bold text-slate-700 dark:text-zinc-300">
                   Kategori
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setIsCustomCategoryMode(!isCustomCategoryMode)}
-                  className="text-[11px] font-bold text-[var(--accent-text)] hover:underline cursor-pointer"
-                >
-                  {isCustomCategoryMode ? 'Pilih Daftar' : '+ Baru'}
-                </button>
+                {isCustomCategoryMode && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomCategoryMode(false)}
+                    className="text-[11px] font-bold text-[var(--accent-text)] hover:underline cursor-pointer"
+                  >
+                    Pilih Daftar
+                  </button>
+                )}
               </div>
               {isCustomCategoryMode ? (
                 <input
                   type="text"
+                  autoFocus
                   value={customCategoryInput}
                   onChange={(e) => setCustomCategoryInput(e.target.value)}
                   placeholder="Kategori baru..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs font-semibold text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--accent)] bg-white dark:bg-zinc-900 text-xs font-semibold text-slate-900 dark:text-zinc-100 outline-none"
                 />
               ) : (
-                <select
+                <CategoryDropdown
                   value={menuForm.category}
-                  onChange={(e) => {
-                    if (e.target.value === 'NEW') {
-                      setIsCustomCategoryMode(true);
-                    } else {
-                      setMenuForm({ ...menuForm, category: e.target.value });
-                    }
+                  options={categoriesList}
+                  onSelect={(cat) =>
+                    setMenuForm({ ...menuForm, category: cat })
+                  }
+                  onCreateNew={() => {
+                    setCustomCategoryInput('');
+                    setIsCustomCategoryMode(true);
                   }}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-xs font-semibold text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)] outline-none"
-                >
-                  {categoriesList.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                  <option value="NEW">+ Kategori Baru...</option>
-                </select>
+                />
               )}
             </div>
           </div>

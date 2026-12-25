@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Edit3, Trash2, Utensils, Search, X } from 'lucide-react';
+import { Plus, Edit3, Trash2, Utensils, Search, X, Tag } from 'lucide-react';
 import { formatIDR, isImageSource } from '../utils/formatters';
+import ManageCategoriesModal from './ManageCategoriesModal';
 
 function MenuRowThumb({ image, name }) {
   const [imgErr, setImgErr] = useState(false);
@@ -35,29 +36,57 @@ function MenuRowThumb({ image, name }) {
 export default function MenuTab({
   menus,
   categoriesList,
+  categoriesRecords,
   onOpenMenuModal,
   onToggleMenuAvailability,
   onDeleteMenu,
+  onAddCategory,
+  onRenameCategory,
+  onDeleteCategory,
+  onRefreshCategories,
   displayPrefs,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showManageCategories, setShowManageCategories] = useState(false);
   const isLega = displayPrefs?.density === 'lega';
   const boldPrices = Boolean(displayPrefs?.boldPrices);
   const showButtonLabels = Boolean(displayPrefs?.showButtonLabels);
+
+  const effectiveSelectedCategory =
+    selectedCategory === 'Semua' || categoriesList.includes(selectedCategory)
+      ? selectedCategory
+      : 'Semua';
+
+  const handleRenameCategoryWithFilter = async (cat, newName) => {
+    const ok = await onRenameCategory(cat, newName);
+    if (ok && selectedCategory === cat.name) {
+      setSelectedCategory(newName);
+    }
+    return ok;
+  };
+
+  const handleDeleteCategoryWithFilter = async (cat) => {
+    const ok = await onDeleteCategory(cat);
+    if (ok && selectedCategory === cat.name) {
+      setSelectedCategory('Semua');
+    }
+    return ok;
+  };
 
   const filteredMenus = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return menus.filter((m) => {
       const matchCat =
-        selectedCategory === 'Semua' || m.category === selectedCategory;
+        effectiveSelectedCategory === 'Semua' ||
+        m.category === effectiveSelectedCategory;
       const matchSearch =
         !q ||
         m.name.toLowerCase().includes(q) ||
         (m.category && m.category.toLowerCase().includes(q));
       return matchCat && matchSearch;
     });
-  }, [menus, selectedCategory, searchQuery]);
+  }, [menus, effectiveSelectedCategory, searchQuery]);
 
   return (
     <div className="h-full flex flex-col overflow-hidden pb-16 md:pb-0">
@@ -72,8 +101,8 @@ export default function MenuTab({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-52">
+        <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 min-w-[140px] sm:w-52">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500"
@@ -98,6 +127,17 @@ export default function MenuTab({
 
           <button
             type="button"
+            onClick={() => setShowManageCategories(true)}
+            className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 theme-ctrl border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-[var(--accent)] hover:text-[var(--accent-text)] text-slate-700 dark:text-zinc-200 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isLega ? 'min-h-[48px]' : ''
+            }`}
+          >
+            <Tag size={14} />
+            <span>Kelola Kategori</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => onOpenMenuModal(null)}
             className={`inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 theme-ctrl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isLega ? 'min-h-[48px]' : ''
@@ -115,7 +155,7 @@ export default function MenuTab({
           type="button"
           onClick={() => setSelectedCategory('Semua')}
           className={`px-4 py-1.5 sm:py-2 rounded-full text-sm sm:text-[15px] font-bold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
-            selectedCategory === 'Semua'
+            effectiveSelectedCategory === 'Semua'
               ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
               : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700'
           }`}
@@ -130,7 +170,7 @@ export default function MenuTab({
               type="button"
               onClick={() => setSelectedCategory(cat)}
               className={`px-4 py-1.5 sm:py-2 rounded-full text-sm sm:text-[15px] font-bold whitespace-nowrap flex-shrink-0 transition-colors cursor-pointer ${
-                selectedCategory === cat
+                effectiveSelectedCategory === cat
                   ? 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
                   : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300 dark:hover:border-zinc-700'
               }`}
@@ -352,6 +392,18 @@ export default function MenuTab({
           </table>
         </div>
       </div>
+
+      <ManageCategoriesModal
+        isOpen={showManageCategories}
+        onClose={() => setShowManageCategories(false)}
+        categories={categoriesRecords}
+        menus={menus}
+        onAddCategory={onAddCategory}
+        onRenameCategory={handleRenameCategoryWithFilter}
+        onDeleteCategory={handleDeleteCategoryWithFilter}
+        onRefreshCategories={onRefreshCategories}
+        displayPrefs={displayPrefs}
+      />
     </div>
   );
 }
