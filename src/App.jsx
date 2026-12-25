@@ -1342,6 +1342,7 @@ export default function App() {
         btStatus={btStatus}
         onConnectBluetooth={handleConnectBluetooth}
         userEmail={currentUser?.email}
+        onShowToast={showToast}
       />
 
       <ConfirmResetModal

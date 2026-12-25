@@ -27,6 +27,7 @@ import {
   Save,
   CalendarClock,
   SlidersHorizontal,
+  TicketPercent,
 } from 'lucide-react';
 import {
   formatIDR,
@@ -37,6 +38,7 @@ import {
 } from '../utils/formatters';
 import { THEME_PRESETS } from '../utils/theme';
 import DisplayComfortPanel from './DisplayComfortPanel';
+import VoucherPanel from './VoucherPanel';
 
 /* 1. MODAL PEMBAYARAN (CHECKOUT) */
 export function CheckoutModal({
@@ -975,6 +977,7 @@ function SettingsModalBody({
   btStatus,
   onConnectBluetooth,
   userEmail,
+  onShowToast,
 }) {
   const [activeSection, setActiveSection] = useState('profil');
   const [draft, setDraft] = useState(() => ({ ...settings }));
@@ -999,16 +1002,21 @@ function SettingsModalBody({
 
   const SECTION_TABS = [
     { id: 'profil', label: 'Profil & Bayar', icon: Store },
-    { id: 'tema', label: 'Tampilan & Tema', icon: Palette },
+    { id: 'voucher', label: 'Voucher', icon: TicketPercent },
+    { id: 'tema', label: 'Tema', icon: Palette },
     { id: 'kenyamanan', label: 'Kenyamanan', icon: SlidersHorizontal },
-    { id: 'sistem', label: 'Sistem & Data', icon: Database },
+    { id: 'sistem', label: 'Sistem', icon: Database },
   ];
 
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div
         className={`w-full bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-zinc-800 flex flex-col max-h-[92vh] overflow-hidden transition-[max-width] duration-200 ${
-          activeSection === 'kenyamanan' ? 'sm:max-w-5xl' : 'sm:max-w-2xl'
+          activeSection === 'kenyamanan'
+            ? 'sm:max-w-5xl'
+            : activeSection === 'voucher'
+            ? 'sm:max-w-3xl'
+            : 'sm:max-w-2xl'
         }`}
       >
         {/* Header Modal */}
@@ -1030,7 +1038,7 @@ function SettingsModalBody({
 
         {/* Sub-Tab Navigasi */}
         <div className="px-4 sm:px-5 pt-3 pb-2.5 bg-slate-50 dark:bg-zinc-950/60 border-b border-slate-200 dark:border-zinc-800 flex-shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-200/70 dark:bg-zinc-800 p-1 rounded-xl">
+          <div className="flex items-center overflow-x-auto custom-scrollbar sm:grid sm:grid-cols-5 gap-1.5 bg-slate-200/70 dark:bg-zinc-800 p-1 rounded-xl">
             {SECTION_TABS.map((t) => {
               const Icon = t.icon;
               const active = activeSection === t.id;
@@ -1452,6 +1460,14 @@ function SettingsModalBody({
             </div>
           )}
 
+          {/* TAB 2: VOUCHER PROMO */}
+          {activeSection === 'voucher' && (
+            <VoucherPanel
+              displayPrefs={displayPrefs}
+              onShowToast={onShowToast}
+            />
+          )}
+
           {/* TAB 3: KUSTOMISASI TAMPILAN & KENYAMANAN (RAMAH ORANG TUA) */}
           {activeSection === 'kenyamanan' && (
             <DisplayComfortPanel
@@ -1586,7 +1602,9 @@ function SettingsModalBody({
           ) : (
             <div className="w-full flex items-center justify-between">
               <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                {activeSection === 'tema'
+                {activeSection === 'voucher'
+                  ? 'Perubahan voucher langsung tersinkron ke Supabase'
+                  : activeSection === 'tema'
                   ? 'Perubahan tema langsung diterapkan'
                   : activeSection === 'kenyamanan'
                   ? 'Tersimpan lokal di perangkat ini'
