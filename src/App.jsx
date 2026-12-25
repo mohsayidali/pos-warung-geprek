@@ -38,6 +38,7 @@ import {
   saveDisplayPrefs,
   applyDisplayPrefsToDocument,
   playTouchFeedback,
+  playNewOrderNotificationSound,
 } from './utils/displayPrefs';
 
 const VALID_TABS = ['pos', 'pesanan', 'riwayat', 'menu', 'laporan'];
@@ -62,13 +63,18 @@ const mapOrderRow = (o) => {
     id: o.id,
     date: o.date,
     customerName: o.customer_name,
+    customerPhone: o.customer_phone || '',
     address: o.address,
+    orderSource: o.order_source || 'pos',
+    deliveryFee: Number(o.delivery_fee) || 0,
+    paymentMethod:
+      o.payment_method || (o.method === 'Bayar Nanti' ? '' : o.method || ''),
     items: o.items || [],
     subTotal: Number(o.sub_total) || 0,
     discountAmount: Number(o.discount_amount) || 0,
     extraCharge: Number(o.extra_charge) || 0,
     total,
-    method: o.method,
+    method: o.method || o.payment_method || '',
     cashGiven: Number(o.cash_given) || 0,
     kembalian: Number(o.kembalian) || 0,
     status: o.status,
@@ -303,6 +309,13 @@ export default function App() {
               newOrd,
               ...prev.filter((o) => o.id !== newOrd.id),
             ]);
+            if (newOrd.orderSource === 'marketplace') {
+              showToast(
+                `Pesanan ONLINE baru masuk dari ${newOrd.customerName || 'Pelanggan'}!`,
+                'success'
+              );
+              playNewOrderNotificationSound();
+            }
           } else if (payload.eventType === 'UPDATE') {
             const updated = mapOrderRow(payload.new);
             setOrders((prev) =>
@@ -331,7 +344,7 @@ export default function App() {
       supabase.removeChannel(ordersSubscription);
       supabase.removeChannel(menusSubscription);
     };
-  }, [fetchSettings, fetchCategories, fetchMenus, fetchOrders]);
+  }, [fetchSettings, fetchCategories, fetchMenus, fetchOrders, showToast]);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -773,11 +786,17 @@ export default function App() {
     const finalDeadlineAt =
       isPreOrderMode && deadlineAt ? new Date(deadlineAt).toISOString() : null;
 
+    const finalPaymentMethod =
+      finalPaymentStatus === 'Belum Bayar' ? null : paymentMethod;
     const newOrder = {
       id: `ORD-${nextNum}`,
       date: new Date().toISOString(),
       customerName: finalCustomerName,
+      customerPhone: '',
       address: finalAddress,
+      orderSource: 'pos',
+      deliveryFee: 0,
+      paymentMethod: finalPaymentMethod || '',
       items: cart.map((i) => ({
         id: i.id,
         name: i.name,
@@ -805,7 +824,11 @@ export default function App() {
       id: newOrder.id,
       date: newOrder.date,
       customer_name: newOrder.customerName,
+      customer_phone: null,
       address: newOrder.address,
+      order_source: newOrder.orderSource,
+      delivery_fee: newOrder.deliveryFee,
+      payment_method: finalPaymentMethod,
       items: newOrder.items,
       sub_total: newOrder.subTotal,
       discount_amount: newOrder.discountAmount,
@@ -874,6 +897,7 @@ export default function App() {
         dp_amount: order.total,
         remaining_amount: 0,
         method,
+        payment_method: method,
         cash_given: finalCashGiven,
         kembalian: finalKembalian,
       })
@@ -895,6 +919,7 @@ export default function App() {
               dpAmount: o.total,
               remainingAmount: 0,
               method,
+              paymentMethod: method,
               cashGiven: finalCashGiven,
               kembalian: finalKembalian,
             }

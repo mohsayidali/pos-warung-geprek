@@ -7,14 +7,17 @@ import {
   ReceiptText,
   X,
   CalendarClock,
+  MapPin,
+  ExternalLink,
 } from 'lucide-react';
 import {
   formatIDR,
   formatDateInput,
   formatDeadlineDateTime,
   getOrderPaidAmount,
+  isMarketplaceOrder,
   isPreOrder,
-  stripOrderAddressPrefix,
+  parseAddressWithMapUrl,
 } from '../utils/formatters';
 
 export default function RiwayatTab({
@@ -127,6 +130,7 @@ export default function RiwayatTab({
 
   const getOrderMeta = (order) => {
     const addrLower = (order.address || '').toLowerCase();
+    const isOnline = isMarketplaceOrder(order);
     const preOrder = isPreOrder(order);
     const isDelivery = !preOrder && addrLower.startsWith('delivery');
     const isBungkus =
@@ -173,6 +177,7 @@ export default function RiwayatTab({
           };
 
     return {
+      isOnline,
       preOrder,
       isDelivery,
       methodBadgeClass,
@@ -306,6 +311,7 @@ export default function RiwayatTab({
         ) : (
           filteredOrders.map((order) => {
             const {
+              isOnline,
               preOrder,
               isDelivery,
               methodBadgeClass,
@@ -323,6 +329,11 @@ export default function RiwayatTab({
                       <span className="font-mono text-xs font-extrabold text-[var(--accent-text)] tabular-nums">
                         {order.id}
                       </span>
+                      {isOnline && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-indigo-600 text-white border border-indigo-700">
+                          ONLINE
+                        </span>
+                      )}
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${methodBadgeClass}`}
                       >
@@ -363,7 +374,7 @@ export default function RiwayatTab({
                     >
                       {preOrder
                         ? 'Pesanan'
-                        : isDelivery
+                        : isDelivery || isOnline || Boolean(parseAddressWithMapUrl(order.address).mapUrl)
                         ? 'Delivery'
                         : order.address || 'Di Tempat'}
                     </span>
@@ -374,11 +385,35 @@ export default function RiwayatTab({
                   <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                     {order.customerName || 'Pelanggan'}
                   </p>
-                  {(isDelivery || preOrder) && (
-                    <p className="text-[11px] font-medium text-violet-700 dark:text-violet-300">
-                      Alamat: {stripOrderAddressPrefix(order.address)}
-                    </p>
-                  )}
+                  {(isDelivery || preOrder || isOnline || parseAddressWithMapUrl(order.address).mapUrl) && (() => {
+                    const parsedAddr = parseAddressWithMapUrl(order.address);
+                    return (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-medium text-violet-700 dark:text-violet-300 break-words">
+                          Alamat:{' '}
+                          {parsedAddr.text ||
+                            (parsedAddr.mapUrl ? 'Lokasi tersemat di peta' : '-')}
+                        </p>
+                        {parsedAddr.mapUrl && (
+                          <a
+                            href={parsedAddr.mapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-600 border border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:text-white text-[11px] font-bold transition-colors"
+                          >
+                            <MapPin size={12} className="flex-shrink-0" />
+                            <span>
+                              {parsedAddr.isGoogleMaps
+                                ? 'Buka Google Maps'
+                                : 'Buka Lokasi'}
+                            </span>
+                            <ExternalLink size={11} className="flex-shrink-0" />
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {preOrder && order.deadlineAt && (
                     <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 tabular-nums">
                       <CalendarClock size={12} />
@@ -465,6 +500,7 @@ export default function RiwayatTab({
               ) : (
                 filteredOrders.map((order) => {
                   const {
+                    isOnline,
                     preOrder,
                     isDelivery,
                     methodBadgeClass,
@@ -478,7 +514,14 @@ export default function RiwayatTab({
                       className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 transition-colors"
                     >
                       <td className="py-3 px-4 font-mono font-bold text-[var(--accent-text)] whitespace-nowrap tabular-nums">
-                        {order.id}
+                        <div className="flex items-center gap-1.5">
+                          <span>{order.id}</span>
+                          {isOnline && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold font-sans tracking-wide bg-indigo-600 text-white">
+                              ONLINE
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-slate-600 dark:text-zinc-300 whitespace-nowrap tabular-nums">
                         <div>
@@ -513,25 +556,55 @@ export default function RiwayatTab({
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 max-w-[190px]">
-                        <span
-                          title={order.address || 'Di Tempat'}
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${typeBadgeClass}`}
-                        >
-                          {preOrder
-                            ? 'Pesanan'
-                            : isDelivery
-                            ? 'Delivery'
-                            : order.address || 'Di Tempat'}
-                        </span>
-                        {(isDelivery || preOrder) && (
-                          <div
-                            title={order.address}
-                            className="text-[11px] text-slate-500 dark:text-zinc-400 truncate mt-0.5"
-                          >
-                            {stripOrderAddressPrefix(order.address)}
-                          </div>
-                        )}
+                      <td className="py-3 px-4 max-w-[210px]">
+                        {(() => {
+                          const parsedAddr = parseAddressWithMapUrl(order.address);
+                          const showDetails =
+                            isDelivery || preOrder || isOnline || Boolean(parsedAddr.mapUrl);
+                          return (
+                            <div className="space-y-1">
+                              <span
+                                title={parsedAddr.text || order.address || 'Di Tempat'}
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${typeBadgeClass}`}
+                              >
+                                {preOrder
+                                  ? 'Pesanan'
+                                  : isDelivery || isOnline || Boolean(parsedAddr.mapUrl)
+                                  ? 'Delivery'
+                                  : parsedAddr.text || order.address || 'Di Tempat'}
+                              </span>
+                              {showDetails && (
+                                <div className="space-y-1">
+                                  {parsedAddr.text && (
+                                    <div
+                                      title={parsedAddr.text}
+                                      className="text-[11px] text-slate-500 dark:text-zinc-400 truncate"
+                                    >
+                                      {parsedAddr.text}
+                                    </div>
+                                  )}
+                                  {parsedAddr.mapUrl && (
+                                    <a
+                                      href={parsedAddr.mapUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-600 border border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:text-white text-[10px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <MapPin size={10} className="flex-shrink-0" />
+                                      <span>
+                                        {parsedAddr.isGoogleMaps
+                                          ? 'Buka Google Maps'
+                                          : 'Buka Lokasi'}
+                                      </span>
+                                      <ExternalLink size={10} className="flex-shrink-0" />
+                                    </a>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td
                         className={`py-3 px-4 text-right text-slate-900 dark:text-zinc-100 whitespace-nowrap tabular-nums ${

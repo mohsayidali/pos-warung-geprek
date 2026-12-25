@@ -74,3 +74,59 @@ export const getOrderPaidAmount = (order) => {
   }
   return Math.max(0, Number(order.total) || 0);
 };
+
+export const isMarketplaceOrder = (order) =>
+  order?.orderSource === 'marketplace';
+
+export const normalizeWhatsAppNumber = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) {
+    return `62${digits.slice(1)}`;
+  }
+  return digits;
+};
+
+export const buildWhatsAppUrl = (phone, message) => {
+  const normalized = normalizeWhatsAppNumber(phone);
+  if (!normalized) return '';
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(String(message || ''))}`;
+};
+
+export const parseAddressWithMapUrl = (address) => {
+  const cleaned = stripOrderAddressPrefix(address);
+  if (!cleaned) {
+    return { text: '', mapUrl: '', isGoogleMaps: false };
+  }
+
+  const urlMatches = cleaned.match(/https?:\/\/[^\s)]+/gi) || [];
+  if (urlMatches.length === 0) {
+    return { text: cleaned, mapUrl: '', isGoogleMaps: false };
+  }
+
+  const mapsRegex =
+    /^https?:\/\/(?:(?:www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i;
+  const rawPreferred =
+    urlMatches.find((u) => mapsRegex.test(u)) || urlMatches[0];
+  const mapUrl = rawPreferred.replace(/[.,;]+$/, '');
+  const isGoogleMaps = mapsRegex.test(mapUrl);
+
+  const escapedRaw = rawPreferred.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const textWithoutUrl = cleaned
+    .replace(
+      new RegExp(
+        `(?:\\(\\s*)?(?:(?:pin\\s*peta|link\\s*(?:google\\s*)?maps|google\\s*maps|maps|peta|lokasi)\\s*:?\\s*)?${escapedRaw}(?:\\s*\\))?`,
+        'i'
+      ),
+      ' '
+    )
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,;|\-–—]+|[\s,;|\-–—]+$/g, '')
+    .trim();
+
+  return {
+    text: textWithoutUrl,
+    mapUrl,
+    isGoogleMaps,
+  };
+};

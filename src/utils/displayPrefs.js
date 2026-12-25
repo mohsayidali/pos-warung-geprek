@@ -128,3 +128,42 @@ export function playTouchFeedback(enabled) {
     // Ignore audio context errors
   }
 }
+
+export function playNewOrderNotificationSound() {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const triggerChime = () => {
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 659.25, start: 0, dur: 0.16 },
+        { freq: 880, start: 0.14, dur: 0.24 },
+      ];
+
+      notes.forEach(({ freq, start, dur }) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + start);
+
+        gain.gain.setValueAtTime(0.001, now + start);
+        gain.gain.linearRampToValueAtTime(0.16, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      });
+    };
+
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      ctx.resume().then(triggerChime).catch(() => {});
+    } else {
+      triggerChime();
+    }
+  } catch {
+    // Ignore audio context errors
+  }
+}

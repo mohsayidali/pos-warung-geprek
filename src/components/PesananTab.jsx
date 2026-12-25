@@ -11,10 +11,18 @@ import {
   X,
   AlertTriangle,
   Clock,
+  Phone,
+  MessageCircle,
+  Truck,
+  ExternalLink,
 } from 'lucide-react';
 import {
+  buildWhatsAppUrl,
   formatDeadlineDateTime,
   formatIDR,
+  isMarketplaceOrder,
+  normalizeWhatsAppNumber,
+  parseAddressWithMapUrl,
   stripOrderAddressPrefix,
 } from '../utils/formatters';
 
@@ -49,7 +57,8 @@ export default function PesananTab({
         const tb = b.deadlineAt
           ? new Date(b.deadlineAt).getTime()
           : Number.MAX_SAFE_INTEGER;
-        return ta - tb;
+        if (ta !== tb) return ta - tb;
+        return new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
       });
   }, [orders]);
 
@@ -59,6 +68,8 @@ export default function PesananTab({
       const matchStatus =
         statusFilter === 'ALL'
           ? true
+          : statusFilter === 'ONLINE'
+          ? isMarketplaceOrder(o)
           : statusFilter === 'UNSETTLED'
           ? o.paymentStatus === 'DP' || o.paymentStatus === 'Belum Bayar'
           : o.paymentStatus === 'Lunas';
@@ -67,6 +78,7 @@ export default function PesananTab({
         !q ||
         o.id.toLowerCase().includes(q) ||
         (o.customerName && o.customerName.toLowerCase().includes(q)) ||
+        (o.customerPhone && o.customerPhone.toLowerCase().includes(q)) ||
         (o.address && o.address.toLowerCase().includes(q)) ||
         (o.items || []).some((i) => i.name.toLowerCase().includes(q));
 
@@ -192,6 +204,12 @@ export default function PesananTab({
           {[
             { id: 'ALL', label: `Semua (${activePreOrders.length})` },
             {
+              id: 'ONLINE',
+              label: `Online (${
+                activePreOrders.filter((o) => isMarketplaceOrder(o)).length
+              })`,
+            },
+            {
               id: 'UNSETTLED',
               label: `Belum Lunas (${
                 activePreOrders.filter(
@@ -235,7 +253,7 @@ export default function PesananTab({
           />
           <input
             type="text"
-            placeholder="Cari nama, alamat, menu..."
+            placeholder="Cari nama, WA, alamat, menu..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-8 pr-7 py-2 sm:py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 focus:bg-white dark:focus:bg-zinc-900 focus:border-[var(--accent)] outline-none"
@@ -273,21 +291,49 @@ export default function PesananTab({
             {filteredOrders.map((order) => {
               const deadlineMeta = getDeadlineBadge(order.deadlineAt);
               const payBadge = getPaymentBadge(order);
+              const isOnline = isMarketplaceOrder(order);
+              const deliveryFee = Number(order.deliveryFee) || 0;
               const canSettle =
                 order.paymentStatus === 'DP' ||
                 order.paymentStatus === 'Belum Bayar';
               const cleanAddress = stripOrderAddressPrefix(order.address);
+              const parsedAddress = parseAddressWithMapUrl(order.address);
+              const customerDisplayName = order.customerName || 'Pelanggan';
+              const hasValidPhone = Boolean(
+                normalizeWhatsAppNumber(order.customerPhone)
+              );
+              const waProcessingUrl = hasValidPhone
+                ? buildWhatsAppUrl(
+                    order.customerPhone,
+                    `Halo Kak ${customerDisplayName}, pesanan #${order.id} di Warung Cobek Geprek sudah kami terima, pembayaran terkonfirmasi, dan saat ini sedang kami proses ya. Mohon ditunggu! 🙏`
+                  )
+                : '';
+              const waReadyUrl = hasValidPhone
+                ? buildWhatsAppUrl(
+                    order.customerPhone,
+                    `Halo Kak ${customerDisplayName}, pesanan #${order.id} sudah siap dan segera diantar ke alamat: ${cleanAddress || '-'}. Mohon standby di lokasi ya. Terima kasih sudah memesan di Warung Cobek Geprek! 🍗🔥`
+                  )
+                : '';
 
               return (
                 <div
                   key={order.id}
-                  className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 theme-card p-4 flex flex-col justify-between gap-3 shadow-xs"
+                  className={`bg-white dark:bg-zinc-900 border theme-card p-4 flex flex-col justify-between gap-3 shadow-xs ${
+                    isOnline
+                      ? 'border-indigo-300 dark:border-indigo-700/80'
+                      : 'border-slate-200 dark:border-zinc-800'
+                  }`}
                 >
                   <div className="space-y-3">
-                    {/* Baris Atas: Deadline Menonjol + Status Bayar */}
+                    {/* Baris Atas: Badge ONLINE + Deadline Menonjol + Status Bayar */}
                     <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-zinc-800">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
+                          {isOnline && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-indigo-600 text-white border border-indigo-700 shadow-xs">
+                              ONLINE
+                            </span>
+                          )}
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border tracking-wide ${deadlineMeta.className}`}
                           >
@@ -324,28 +370,64 @@ export default function PesananTab({
                         >
                           Total: {formatIDR(order.total)}
                         </p>
+                        {order.paymentMethod && (
+                          <p className="text-[10px] font-bold text-slate-500 dark:text-zinc-400">
+                            Metode: {order.paymentMethod}
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    {/* Info Pemesan & Alamat */}
+                    {/* Info Pemesan, Alamat & Nomor WA */}
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-zinc-100">
                         <User
                           size={14}
                           className="text-slate-400 dark:text-zinc-500 flex-shrink-0"
                         />
-                        <span>{order.customerName || 'Pelanggan'}</span>
+                        <span>{customerDisplayName}</span>
                       </div>
                       <div className="flex items-start gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-300">
                         <MapPin
                           size={14}
                           className="text-[var(--accent-text)] flex-shrink-0 mt-0.5"
                         />
-                        <span>{cleanAddress || '-'}</span>
+                        <div className="min-w-0 space-y-1.5">
+                          <span className="block break-words">
+                            {parsedAddress.text ||
+                              (parsedAddress.mapUrl ? 'Lokasi tersemat di peta' : '-')}
+                          </span>
+                          {parsedAddress.mapUrl && (
+                            <a
+                              href={parsedAddress.mapUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-600 border border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:text-white text-[11px] font-bold transition-colors"
+                            >
+                              <MapPin size={12} className="flex-shrink-0" />
+                              <span>
+                                {parsedAddress.isGoogleMaps
+                                  ? 'Buka Google Maps'
+                                  : 'Buka Lokasi'}
+                              </span>
+                              <ExternalLink size={11} className="flex-shrink-0" />
+                            </a>
+                          )}
+                        </div>
                       </div>
+                      {order.customerPhone && (
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          <Phone
+                            size={13}
+                            className="flex-shrink-0"
+                          />
+                          <span>{order.customerPhone}</span>
+                        </div>
+                      )}
                     </div>
 
-                    {/* Daftar Item Menu + Catatan */}
+                    {/* Daftar Item Menu + Catatan + Ongkir */}
                     <div className="rounded-xl bg-slate-50 dark:bg-zinc-800/60 hc-box border border-slate-100 dark:border-zinc-800 p-3 space-y-1.5">
                       {(order.items || []).map((item, idx) => (
                         <div key={idx} className="text-xs">
@@ -373,8 +455,54 @@ export default function PesananTab({
                           )}
                         </div>
                       ))}
+
+                      {deliveryFee > 0 && (
+                        <div className="pt-2 mt-1 border-t border-slate-200 dark:border-zinc-700 flex items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                            <Truck size={13} />
+                            <span>Ongkos Kirim</span>
+                          </span>
+                          <span
+                            className={`tabular-nums whitespace-nowrap ${
+                              boldPrices
+                                ? 'font-black text-indigo-800 dark:text-indigo-200'
+                                : 'font-bold text-indigo-700 dark:text-indigo-300'
+                            }`}
+                          >
+                            {formatIDR(deliveryFee)}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
+
+                  {/* Baris Pintas WhatsApp Admin */}
+                  {hasValidPhone && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <a
+                        href={waProcessingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-600 hover:border-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors ${
+                          isLega ? 'min-h-[48px]' : 'min-h-[40px]'
+                        }`}
+                      >
+                        <MessageCircle size={14} className="flex-shrink-0" />
+                        <span>WA: Diproses</span>
+                      </a>
+                      <a
+                        href={waReadyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-600 hover:border-sky-600 hover:text-white text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors ${
+                          isLega ? 'min-h-[48px]' : 'min-h-[40px]'
+                        }`}
+                      >
+                        <Truck size={14} className="flex-shrink-0" />
+                        <span>WA: Siap Diantar</span>
+                      </a>
+                    </div>
+                  )}
 
                   {/* Baris Tombol Aksi Kartu */}
                   <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex flex-wrap items-center gap-2">

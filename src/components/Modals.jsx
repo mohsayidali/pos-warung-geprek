@@ -1715,7 +1715,10 @@ function SettlementModalBody({
     0,
     Number(order.remainingAmount ?? order.total) || 0
   );
-  const [method, setMethod] = useState('Tunai');
+  const initialMethod = ['Tunai', 'QRIS', 'Transfer'].includes(order.paymentMethod)
+    ? order.paymentMethod
+    : 'Tunai';
+  const [method, setMethod] = useState(initialMethod);
   const [cashGiven, setCashGiven] = useState(remaining);
 
   const isCashSufficient = method !== 'Tunai' || cashGiven >= remaining;
