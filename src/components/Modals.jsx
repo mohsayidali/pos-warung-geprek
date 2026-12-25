@@ -965,6 +965,7 @@ function SettingsModalBody({
   onClose,
   settings,
   onSaveSettings,
+  onToggleStoreOpen,
   onImageUpload,
   onRequestReset,
   onLogout,
@@ -980,11 +981,20 @@ function SettingsModalBody({
   onShowToast,
 }) {
   const [activeSection, setActiveSection] = useState('profil');
-  const [draft, setDraft] = useState(() => ({ ...settings }));
+  const [draft, setDraft] = useState(() => ({
+    ...settings,
+    isOpen: settings.isOpen !== undefined ? Boolean(settings.isOpen) : true,
+  }));
   const [saving, setSaving] = useState(false);
+  const [togglingStoreOpen, setTogglingStoreOpen] = useState(false);
   const [logoErr, setLogoErr] = useState(false);
   const profilePicRef = useRef(null);
   const qrisPicRef = useRef(null);
+
+  const isStoreOpen =
+    draft.isOpen !== undefined ? Boolean(draft.isOpen) : true;
+  const savedStoreOpen =
+    settings.isOpen !== undefined ? Boolean(settings.isOpen) : true;
 
   const isDirty =
     draft.storeName !== settings.storeName ||
@@ -992,12 +1002,27 @@ function SettingsModalBody({
     draft.profilePic !== settings.profilePic ||
     draft.qrisPic !== settings.qrisPic ||
     draft.bankName !== settings.bankName ||
-    draft.bankAccount !== settings.bankAccount;
+    draft.bankAccount !== settings.bankAccount ||
+    isStoreOpen !== savedStoreOpen;
 
   const handleSaveProfile = async () => {
     setSaving(true);
     await onSaveSettings(draft);
     setSaving(false);
+  };
+
+  const handleToggleOpen = async () => {
+    if (togglingStoreOpen) return;
+    const prevValue = isStoreOpen;
+    const nextValue = !prevValue;
+    setDraft((prev) => ({ ...prev, isOpen: nextValue }));
+    if (typeof onToggleStoreOpen !== 'function') return;
+    setTogglingStoreOpen(true);
+    const ok = await onToggleStoreOpen(nextValue);
+    if (!ok) {
+      setDraft((prev) => ({ ...prev, isOpen: prevValue }));
+    }
+    setTogglingStoreOpen(false);
   };
 
   const SECTION_TABS = [
@@ -1069,6 +1094,61 @@ function SettingsModalBody({
           {/* TAB 1: PROFIL & PEMBAYARAN */}
           {activeSection === 'profil' && (
             <div className="space-y-4">
+              {/* Saklar Status Warung Online (Buka / Tutup) */}
+              <div
+                className={`p-4 rounded-2xl border transition-colors ${
+                  isStoreOpen
+                    ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60'
+                    : 'bg-red-50/75 dark:bg-red-950/30 border-red-200 dark:border-red-900/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-200">
+                      Status Warung Online
+                    </h3>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
+                          isStoreOpen ? 'bg-emerald-500' : 'bg-red-500'
+                        }`}
+                      />
+                      <span
+                        className={`text-xs sm:text-sm font-extrabold leading-snug ${
+                          isStoreOpen
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-red-700 dark:text-red-400'
+                        }`}
+                      >
+                        {isStoreOpen
+                          ? 'Buka (Menerima Pesanan Online)'
+                          : 'Tutup (Sementara Tidak Menerima Pesanan)'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isStoreOpen}
+                    aria-label="Status Warung Online Buka atau Tutup"
+                    disabled={togglingStoreOpen}
+                    onClick={handleToggleOpen}
+                    className={`relative inline-flex h-8 w-14 flex-shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
+                      isStoreOpen
+                        ? 'bg-emerald-500 border-emerald-600'
+                        : 'bg-red-500 border-red-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                        isStoreOpen ? 'translate-x-7' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
               {/* Identitas Warung */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-800 space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">

@@ -201,6 +201,7 @@ export default function App() {
     qrisPic: '',
     bankName: 'BCA',
     bankAccount: '1234567890 a/n Bapak Geprek',
+    isOpen: true,
   });
 
   const [toast, setToast] = useState(null);
@@ -235,6 +236,10 @@ export default function App() {
           qrisPic: data.qris_pic || '',
           bankName: data.bank_name || '',
           bankAccount: data.bank_account || '',
+          isOpen:
+            data.is_open !== undefined && data.is_open !== null
+              ? Boolean(data.is_open)
+              : true,
         });
       }
     } catch {
@@ -363,15 +368,21 @@ export default function App() {
   };
 
   const saveSettingsToCloud = async (newSettings, silent = false) => {
-    setSettings(newSettings);
+    const normalizedSettings = {
+      ...newSettings,
+      isOpen:
+        newSettings.isOpen !== undefined ? Boolean(newSettings.isOpen) : true,
+    };
+    setSettings(normalizedSettings);
     const { error } = await supabase.from('settings').upsert({
       id: 1,
-      store_name: newSettings.storeName,
-      phone: newSettings.phone,
-      profile_pic: newSettings.profilePic,
-      qris_pic: newSettings.qrisPic,
-      bank_name: newSettings.bankName,
-      bank_account: newSettings.bankAccount,
+      store_name: normalizedSettings.storeName,
+      phone: normalizedSettings.phone,
+      profile_pic: normalizedSettings.profilePic,
+      qris_pic: normalizedSettings.qrisPic,
+      bank_name: normalizedSettings.bankName,
+      bank_account: normalizedSettings.bankAccount,
+      is_open: normalizedSettings.isOpen,
     });
     if (error) {
       showToast('Gagal menyimpan pengaturan: ' + error.message, 'error');
@@ -381,6 +392,57 @@ export default function App() {
       showToast('Pengaturan warung berhasil disimpan.', 'success');
     }
   };
+
+  const handleToggleStoreOpen = useCallback(
+    async (nextIsOpen) => {
+      const value = Boolean(nextIsOpen);
+      const prevValue =
+        settings.isOpen !== undefined ? Boolean(settings.isOpen) : true;
+      setSettings((prev) => ({ ...prev, isOpen: value }));
+
+      const { data, error } = await supabase
+        .from('settings')
+        .update({ is_open: value })
+        .eq('id', 1)
+        .select('id');
+
+      if (error) {
+        setSettings((prev) => ({ ...prev, isOpen: prevValue }));
+        showToast('Gagal mengubah status warung: ' + error.message, 'error');
+        return false;
+      }
+
+      if (!data || data.length === 0) {
+        const { error: upsertError } = await supabase.from('settings').upsert({
+          id: 1,
+          store_name: settings.storeName,
+          phone: settings.phone,
+          profile_pic: settings.profilePic,
+          qris_pic: settings.qrisPic,
+          bank_name: settings.bankName,
+          bank_account: settings.bankAccount,
+          is_open: value,
+        });
+        if (upsertError) {
+          setSettings((prev) => ({ ...prev, isOpen: prevValue }));
+          showToast(
+            'Gagal mengubah status warung: ' + upsertError.message,
+            'error'
+          );
+          return false;
+        }
+      }
+
+      showToast(
+        value
+          ? 'Status warung: Buka (Menerima Pesanan Online).'
+          : 'Status warung: Tutup (Sementara Tidak Menerima Pesanan).',
+        'success'
+      );
+      return true;
+    },
+    [settings, showToast]
+  );
 
   // --- PWA INSTALL ---
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -1085,6 +1147,7 @@ export default function App() {
       qrisPic: '',
       bankName: '',
       bankAccount: '',
+      isOpen: true,
     };
     await supabase.from('orders').delete().neq('id', '');
     await supabase.from('menus').delete().neq('id', 0);
@@ -1327,6 +1390,7 @@ export default function App() {
         onClose={() => setShowSettingsModal(false)}
         settings={settings}
         onSaveSettings={saveSettingsToCloud}
+        onToggleStoreOpen={handleToggleStoreOpen}
         onImageUpload={handleImageUpload}
         onRequestReset={(type) => {
           setShowSettingsModal(false);
