@@ -11,6 +11,7 @@ import {
   Flame,
   Sun,
   Moon,
+  Bell,
 } from 'lucide-react';
 import { isImageSource } from '../utils/formatters';
 
@@ -68,6 +69,8 @@ export default function Header({
   onToggleThemeMode,
   btStatus,
   onConnectBluetooth,
+  orderAlertEnabled = false,
+  onToggleOrderAlert,
   onOpenSettings,
   deferredPrompt,
   onInstallPWA,
@@ -236,6 +239,43 @@ export default function Header({
                     ? 'Menghubungkan...'
                     : 'Printer BT'}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleOrderAlert}
+                title={
+                  orderAlertEnabled
+                    ? 'Notif & Suara Pesanan Aktif (klik untuk mematikan)'
+                    : 'Aktifkan Notif & Suara Pesanan Online'
+                }
+                aria-label="Notif & Suara Pesanan"
+                className={`relative min-w-[40px] min-h-[40px] sm:min-w-[34px] sm:min-h-[34px] p-2 rounded-xl border transition-colors active:scale-95 flex items-center justify-center cursor-pointer ${utilBtnClass}`}
+              >
+                <Bell
+                  size={16}
+                  className={
+                    orderAlertEnabled
+                      ? isAccentHeader
+                        ? 'text-white'
+                        : 'text-emerald-500'
+                      : ''
+                  }
+                />
+                <span
+                  className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ${
+                    isAccentHeader
+                      ? 'ring-[var(--accent)]'
+                      : isSurfaceHeader
+                      ? 'ring-white dark:ring-zinc-900'
+                      : 'ring-zinc-950'
+                  } ${
+                    orderAlertEnabled
+                      ? 'bg-emerald-500'
+                      : 'bg-zinc-400 dark:bg-zinc-500'
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
 
               <button

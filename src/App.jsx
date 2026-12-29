@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { supabase } from './supabase';
@@ -9,6 +9,7 @@ import PesananTab from './components/PesananTab';
 import RiwayatTab from './components/RiwayatTab';
 import MenuTab from './components/MenuTab';
 import LaporanTab from './components/LaporanTab';
+import IncomingOrderAlertModal from './components/IncomingOrderAlertModal';
 import {
   CheckoutModal,
   UnifiedReceiptModal,
@@ -42,8 +43,16 @@ import {
   saveDisplayPrefs,
   applyDisplayPrefsToDocument,
   playTouchFeedback,
-  playNewOrderNotificationSound,
 } from './utils/displayPrefs';
+import {
+  loadOrderAlertEnabled,
+  saveOrderAlertEnabled,
+  unlockOrderAlertAudio,
+  playOrderAlertRingtone,
+  playOrderAlertTestSound,
+  requestOrderAlertPermissions,
+  showBrowserOrderNotification,
+} from './utils/orderAlerts';
 
 const VALID_TABS = ['pos', 'pesanan', 'riwayat', 'menu', 'laporan'];
 
@@ -116,6 +125,37 @@ export default function App() {
 
   const [theme, setTheme] = useState(loadThemePrefs);
   const [displayPrefs, setDisplayPrefs] = useState(loadDisplayPrefs);
+  const [orderAlertEnabled, setOrderAlertEnabled] = useState(loadOrderAlertEnabled);
+  const [incomingOrderQueue, setIncomingOrderQueue] = useState([]);
+  const alertedOrderIdsRef = useRef(new Set());
+
+  useEffect(() => {
+    saveOrderAlertEnabled(orderAlertEnabled);
+  }, [orderAlertEnabled]);
+
+  // Silently unlock AudioContext on first user gesture if alerts were saved as enabled
+  useEffect(() => {
+    if (!orderAlertEnabled) return undefined;
+    const handleUnlock = () => {
+      unlockOrderAlertAudio();
+    };
+    window.addEventListener('pointerdown', handleUnlock, { once: true });
+    window.addEventListener('keydown', handleUnlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, [orderAlertEnabled]);
+
+  // Repeating Web Audio ringtone every 3s while an incoming order alert popup is open
+  useEffect(() => {
+    if (incomingOrderQueue.length === 0 || !orderAlertEnabled) return undefined;
+    playOrderAlertRingtone();
+    const timer = setInterval(() => {
+      playOrderAlertRingtone();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [incomingOrderQueue.length, orderAlertEnabled]);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -306,6 +346,9 @@ export default function App() {
       .select('*')
       .order('created_at', { ascending: false });
     if (data) {
+      data.forEach((o) => {
+        if (o?.id) alertedOrderIdsRef.current.add(String(o.id));
+      });
       setOrders(data.map(mapOrderRow));
     }
   }, []);
@@ -342,11 +385,25 @@ export default function App() {
               ...prev.filter((o) => o.id !== newOrd.id),
             ]);
             if (newOrd.orderSource === 'marketplace') {
-              showToast(
-                `Pesanan ONLINE baru masuk dari ${newOrd.customerName || 'Pelanggan'}!`,
-                'success'
-              );
-              playNewOrderNotificationSound();
+              const orderKey = String(newOrd.id);
+              if (!alertedOrderIdsRef.current.has(orderKey)) {
+                alertedOrderIdsRef.current.add(orderKey);
+                setIncomingOrderQueue((prev) =>
+                  prev.some((o) => String(o.id) === orderKey)
+                    ? prev
+                    : [...prev, newOrd]
+                );
+                showToast(
+                  `Pesanan ONLINE baru masuk dari ${newOrd.customerName || 'Pelanggan'}!`,
+                  'success'
+                );
+                showBrowserOrderNotification(newOrd, {
+                  onClick: () => {
+                    setIncomingOrderQueue([]);
+                    setActiveTab('pesanan');
+                  },
+                });
+              }
             }
           } else if (payload.eventType === 'UPDATE') {
             const updated = mapOrderRow(payload.new);
@@ -1414,6 +1471,25 @@ export default function App() {
         onToggleThemeMode={handleToggleThemeMode}
         btStatus={btStatus}
         onConnectBluetooth={handleConnectBluetooth}
+        orderAlertEnabled={orderAlertEnabled}
+        onToggleOrderAlert={async () => {
+          if (orderAlertEnabled) {
+            setOrderAlertEnabled(false);
+            showToast('Notifikasi suara pesanan dimatikan.', 'success');
+            return;
+          }
+          setOrderAlertEnabled(true);
+          const perm = await requestOrderAlertPermissions();
+          playOrderAlertTestSound();
+          if (perm === 'denied') {
+            showToast(
+              'Suara pesanan aktif! (Izin notifikasi browser diblokir di pengaturan)',
+              'success'
+            );
+          } else {
+            showToast('Notifikasi & suara pesanan aktif!', 'success');
+          }
+        }}
         onOpenSettings={() => setShowSettingsModal(true)}
         deferredPrompt={deferredPrompt}
         onInstallPWA={handleInstallPWA}
@@ -1649,6 +1725,18 @@ export default function App() {
         setPaymentFilter={setReportPaymentFilter}
         settings={settings}
         printedAtLabel={pdfModalData.printedAtLabel}
+      />
+
+      <IncomingOrderAlertModal
+        queue={incomingOrderQueue}
+        soundEnabled={orderAlertEnabled}
+        onViewOrders={() => {
+          setIncomingOrderQueue([]);
+          setActiveTab('pesanan');
+        }}
+        onDismissCurrent={() => {
+          setIncomingOrderQueue((prev) => prev.slice(1));
+        }}
       />
 
       {/* TOAST NOTIFICATION (POJOK KANAN BAWAH) */}
