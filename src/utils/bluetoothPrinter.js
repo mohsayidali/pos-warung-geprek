@@ -3,6 +3,7 @@ import {
   formatBTPrice,
   formatPlainPrice,
   formatDeadlineDateTime,
+  formatPickupDateTimeWib,
   formatReceiptRow,
   wrapTextByWidth,
   formatReceiptPhoneLines,
@@ -315,8 +316,8 @@ export const buildCustomerReceiptLines = (orderReceipt, settings = {}) => {
   });
   lines.push({ text: DIVIDER_32, align: 'left', divider: true });
 
-  // Order metadata: Customer, Type, WA (if applicable), Address (without Maps URL), Deadline
-  const { typeLabel, cleanAddress, customerPhone } =
+  // Order metadata: Customer, Type, WA (if applicable), Address (without Maps URL), Deadline / Jam Ambil
+  const { typeLabel, cleanAddress, customerPhone, isPickup } =
     getReceiptOrderDetails(orderReceipt);
 
   appendLabeledField(
@@ -334,8 +335,10 @@ export const buildCustomerReceiptLines = (orderReceipt, settings = {}) => {
   if (orderReceipt.deadlineAt) {
     appendLabeledField(
       lines,
-      'Deadline',
-      formatDeadlineDateTime(orderReceipt.deadlineAt),
+      isPickup ? 'Jam Ambil' : 'Deadline',
+      isPickup
+        ? formatPickupDateTimeWib(orderReceipt.deadlineAt)
+        : formatDeadlineDateTime(orderReceipt.deadlineAt),
       { bold: true }
     );
   }
@@ -381,8 +384,11 @@ export const buildCustomerReceiptLines = (orderReceipt, settings = {}) => {
     Number(orderReceipt.subTotal) > 0
       ? Number(orderReceipt.subTotal)
       : computedSubTotal;
-  const deliveryFee = Number(orderReceipt.deliveryFee) || 0;
-  const extraCharge = Number(orderReceipt.extraCharge) || 0;
+  const rawDeliveryFee = Number(orderReceipt.deliveryFee) || 0;
+  const deliveryFee = isPickup ? 0 : rawDeliveryFee;
+  const rawExtraCharge = Number(orderReceipt.extraCharge) || 0;
+  const extraCharge =
+    isPickup && rawExtraCharge === rawDeliveryFee ? 0 : rawExtraCharge;
   const discountAmount = Number(orderReceipt.discountAmount) || 0;
   const voucherCode = String(orderReceipt.voucherCode || '').trim();
   const total = Number(orderReceipt.total) || 0;
@@ -397,7 +403,7 @@ export const buildCustomerReceiptLines = (orderReceipt, settings = {}) => {
     );
   }
   if (extraCharge > 0 && extraCharge !== deliveryFee) {
-    const extraLabel = deliveryFee > 0 ? 'Biaya Extra' : 'Ongkir';
+    const extraLabel = isPickup || deliveryFee > 0 ? 'Biaya Extra' : 'Ongkir';
     formatReceiptRow(
       extraLabel,
       formatBTPrice(extraCharge),
@@ -569,7 +575,7 @@ export const buildKitchenTicketEscPos = (orderTicket) => {
   const boldOff = '\x1B\x45\x00';
   const feed = '\x0A\x0A\x0A';
 
-  const { typeLabel, cleanAddress, customerPhone } =
+  const { typeLabel, cleanAddress, customerPhone, isPickup } =
     getReceiptOrderDetails(orderTicket);
 
   let text = init + center + boldOn + '*** TIKET DAPUR / KOKI ***\n' + boldOff;
@@ -609,7 +615,9 @@ export const buildKitchenTicketEscPos = (orderTicket) => {
   if (orderTicket.deadlineAt) {
     text += boldOn;
     wrapTextByWidth(
-      `DEADLINE: ${formatDeadlineDateTime(orderTicket.deadlineAt)}`,
+      isPickup
+        ? `JAM AMBIL: ${formatPickupDateTimeWib(orderTicket.deadlineAt)}`
+        : `DEADLINE: ${formatDeadlineDateTime(orderTicket.deadlineAt)}`,
       RECEIPT_WIDTH
     ).forEach((l) => {
       text += l + '\n';

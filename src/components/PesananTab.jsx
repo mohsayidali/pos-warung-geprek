@@ -15,12 +15,16 @@ import {
   MessageCircle,
   Truck,
   ExternalLink,
+  ShoppingBag,
 } from 'lucide-react';
 import {
   buildWhatsAppUrl,
+  formatClockHHMM,
   formatDeadlineDateTime,
   formatIDR,
+  formatPickupDateTimeWib,
   isMarketplaceOrder,
+  isPickupOrder,
   normalizeWhatsAppNumber,
   parseAddressWithMapUrl,
   stripOrderAddressPrefix,
@@ -292,26 +296,36 @@ export default function PesananTab({
               const deadlineMeta = getDeadlineBadge(order.deadlineAt);
               const payBadge = getPaymentBadge(order);
               const isOnline = isMarketplaceOrder(order);
-              const deliveryFee = Number(order.deliveryFee) || 0;
+              const isPickup = isPickupOrder(order);
+              const deliveryFee = isPickup ? 0 : Number(order.deliveryFee) || 0;
               const canSettle =
                 order.paymentStatus === 'DP' ||
                 order.paymentStatus === 'Belum Bayar';
               const cleanAddress = stripOrderAddressPrefix(order.address);
               const parsedAddress = parseAddressWithMapUrl(order.address);
               const customerDisplayName = order.customerName || 'Pelanggan';
+              const pickupTimeHHMM = formatClockHHMM(order.deadlineAt);
+              const pickupDisplayTime = formatPickupDateTimeWib(
+                order.deadlineAt,
+                nowMs
+              );
               const hasValidPhone = Boolean(
                 normalizeWhatsAppNumber(order.customerPhone)
               );
               const waProcessingUrl = hasValidPhone
                 ? buildWhatsAppUrl(
                     order.customerPhone,
-                    `Halo Kak ${customerDisplayName}, pesanan #${order.id} di Warung Cobek Geprek sudah kami terima, pembayaran terkonfirmasi, dan saat ini sedang kami proses ya. Mohon ditunggu! 🙏`
+                    isPickup
+                      ? `Halo Kak ${customerDisplayName}, pesanan #${order.id} (Pickup) di Warung Cobek Geprek sudah kami terima, pembayaran terkonfirmasi, dan saat ini sedang kami proses ya.${pickupTimeHHMM ? ` Perkiraan siap diambil pukul ${pickupTimeHHMM} WIB.` : ''} Mohon ditunggu! 🙏`
+                      : `Halo Kak ${customerDisplayName}, pesanan #${order.id} di Warung Cobek Geprek sudah kami terima, pembayaran terkonfirmasi, dan saat ini sedang kami proses ya. Mohon ditunggu! 🙏`
                   )
                 : '';
               const waReadyUrl = hasValidPhone
                 ? buildWhatsAppUrl(
                     order.customerPhone,
-                    `Halo Kak ${customerDisplayName}, pesanan #${order.id} sudah siap dan segera diantar ke alamat: ${cleanAddress || '-'}. Mohon standby di lokasi ya. Terima kasih sudah memesan di Warung Cobek Geprek! 🍗🔥`
+                    isPickup
+                      ? `Halo Kak ${customerDisplayName}, pesanan #${order.id} sudah siap diambil di Warung Cobek Geprek ya! Ditunggu kedatangannya. Terima kasih sudah memesan! 🍗🔥`
+                      : `Halo Kak ${customerDisplayName}, pesanan #${order.id} sudah siap dan segera diantar ke alamat: ${cleanAddress || '-'}. Mohon standby di lokasi ya. Terima kasih sudah memesan di Warung Cobek Geprek! 🍗🔥`
                   )
                 : '';
 
@@ -319,20 +333,35 @@ export default function PesananTab({
                 <div
                   key={order.id}
                   className={`bg-white dark:bg-zinc-900 border theme-card p-4 flex flex-col justify-between gap-3 shadow-xs ${
-                    isOnline
+                    isPickup
+                      ? 'border-purple-300 dark:border-purple-700/80'
+                      : isOnline
                       ? 'border-indigo-300 dark:border-indigo-700/80'
                       : 'border-slate-200 dark:border-zinc-800'
                   }`}
                 >
                   <div className="space-y-3">
-                    {/* Baris Atas: Badge ONLINE + Deadline Menonjol + Status Bayar */}
+                    {/* Baris Atas: Badge ONLINE + PICKUP/DELIVERY + Deadline/Jam Ambil + Status Bayar */}
                     <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-zinc-800">
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {isOnline && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-indigo-600 text-white border border-indigo-700 shadow-xs">
                               ONLINE
                             </span>
+                          )}
+                          {isPickup ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-purple-600 text-white border border-purple-700 shadow-xs">
+                              <ShoppingBag size={10} />
+                              <span>PICKUP</span>
+                            </span>
+                          ) : (
+                            isOnline && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-sky-600 text-white border border-sky-700 shadow-xs">
+                                <Truck size={10} />
+                                <span>DELIVERY</span>
+                              </span>
+                            )
                           )}
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border tracking-wide ${deadlineMeta.className}`}
@@ -348,12 +377,26 @@ export default function PesananTab({
                             {order.id}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900 dark:text-zinc-100 tabular-nums">
+                        <div
+                          className={`flex items-center gap-1.5 text-sm font-extrabold tabular-nums ${
+                            isPickup
+                              ? 'text-purple-700 dark:text-purple-300'
+                              : 'text-slate-900 dark:text-zinc-100'
+                          }`}
+                        >
                           <CalendarClock
                             size={15}
-                            className="text-[var(--accent-text)] flex-shrink-0"
+                            className={`flex-shrink-0 ${
+                              isPickup
+                                ? 'text-purple-600 dark:text-purple-400'
+                                : 'text-[var(--accent-text)]'
+                            }`}
                           />
-                          <span>{formatDeadlineDateTime(order.deadlineAt)}</span>
+                          <span>
+                            {isPickup
+                              ? `Jam Ambil: ${pickupDisplayTime}`
+                              : formatDeadlineDateTime(order.deadlineAt)}
+                          </span>
                         </div>
                       </div>
 
@@ -387,35 +430,45 @@ export default function PesananTab({
                         />
                         <span>{customerDisplayName}</span>
                       </div>
-                      <div className="flex items-start gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-300">
-                        <MapPin
-                          size={14}
-                          className="text-[var(--accent-text)] flex-shrink-0 mt-0.5"
-                        />
-                        <div className="min-w-0 space-y-1.5">
-                          <span className="block break-words">
-                            {parsedAddress.text ||
-                              (parsedAddress.mapUrl ? 'Lokasi tersemat di peta' : '-')}
-                          </span>
-                          {parsedAddress.mapUrl && (
-                            <a
-                              href={parsedAddress.mapUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-600 border border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:text-white text-[11px] font-bold transition-colors"
-                            >
-                              <MapPin size={12} className="flex-shrink-0" />
-                              <span>
-                                {parsedAddress.isGoogleMaps
-                                  ? 'Buka Google Maps'
-                                  : 'Buka Lokasi'}
-                              </span>
-                              <ExternalLink size={11} className="flex-shrink-0" />
-                            </a>
-                          )}
+                      {isPickup ? (
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-purple-700 dark:text-purple-300">
+                          <ShoppingBag
+                            size={14}
+                            className="text-purple-600 dark:text-purple-400 flex-shrink-0"
+                          />
+                          <span>Pickup / Ambil Sendiri di Warung</span>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="flex items-start gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-300">
+                          <MapPin
+                            size={14}
+                            className="text-[var(--accent-text)] flex-shrink-0 mt-0.5"
+                          />
+                          <div className="min-w-0 space-y-1.5">
+                            <span className="block break-words">
+                              {parsedAddress.text ||
+                                (parsedAddress.mapUrl ? 'Lokasi tersemat di peta' : '-')}
+                            </span>
+                            {parsedAddress.mapUrl && (
+                              <a
+                                href={parsedAddress.mapUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-600 border border-blue-200 dark:border-blue-800/70 text-blue-700 dark:text-blue-300 hover:text-white text-[11px] font-bold transition-colors"
+                              >
+                                <MapPin size={12} className="flex-shrink-0" />
+                                <span>
+                                  {parsedAddress.isGoogleMaps
+                                    ? 'Buka Google Maps'
+                                    : 'Buka Lokasi'}
+                                </span>
+                                <ExternalLink size={11} className="flex-shrink-0" />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       {order.customerPhone && (
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                           <Phone
@@ -494,12 +547,18 @@ export default function PesananTab({
                         href={waReadyUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-600 hover:border-sky-600 hover:text-white text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors ${
-                          isLega ? 'min-h-[48px]' : 'min-h-[40px]'
-                        }`}
+                        className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-colors ${
+                          isPickup
+                            ? 'border border-purple-300 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-600 hover:border-purple-600 hover:text-white text-purple-700 dark:text-purple-300'
+                            : 'border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-600 hover:border-sky-600 hover:text-white text-sky-700 dark:text-sky-300'
+                        } ${isLega ? 'min-h-[48px]' : 'min-h-[40px]'}`}
                       >
-                        <Truck size={14} className="flex-shrink-0" />
-                        <span>WA: Siap Diantar</span>
+                        {isPickup ? (
+                          <ShoppingBag size={14} className="flex-shrink-0" />
+                        ) : (
+                          <Truck size={14} className="flex-shrink-0" />
+                        )}
+                        <span>{isPickup ? 'WA: Siap Diambil' : 'WA: Siap Diantar'}</span>
                       </a>
                     </div>
                   )}

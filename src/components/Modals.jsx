@@ -35,8 +35,10 @@ import {
   formatIDR,
   isImageSource,
   formatDeadlineDateTime,
+  formatPickupDateTimeWib,
   getOrderPaidAmount,
   getReceiptOrderDetails,
+  isPickupOrder,
 } from '../utils/formatters';
 import { buildCustomerReceiptLines } from '../utils/bluetoothPrinter';
 import { THEME_PRESETS } from '../utils/theme';
@@ -673,8 +675,16 @@ export function UnifiedReceiptModal({
                     </p>
                   )}
                   {order.deadlineAt && (
-                    <p className="font-black text-red-700 pt-0.5">
-                      DEADLINE: {formatDeadlineDateTime(order.deadlineAt)}
+                    <p
+                      className={`font-black pt-0.5 ${
+                        kitchenDetails?.isPickup
+                          ? 'text-purple-700'
+                          : 'text-red-700'
+                      }`}
+                    >
+                      {kitchenDetails?.isPickup
+                        ? `JAM AMBIL: ${formatPickupDateTimeWib(order.deadlineAt)}`
+                        : `DEADLINE: ${formatDeadlineDateTime(order.deadlineAt)}`}
                     </p>
                   )}
                 </div>
@@ -1919,7 +1929,11 @@ function SettlementModalBody({
           {order.deadlineAt && (
             <p className="text-center text-[11px] font-semibold text-amber-300 mt-1 flex items-center justify-center gap-1">
               <CalendarClock size={12} />
-              <span>Deadline: {formatDeadlineDateTime(order.deadlineAt)}</span>
+              <span>
+                {isPickupOrder(order)
+                  ? `Jam Ambil: ${formatPickupDateTimeWib(order.deadlineAt)}`
+                  : `Deadline: ${formatDeadlineDateTime(order.deadlineAt)}`}
+              </span>
             </p>
           )}
         </div>

@@ -78,6 +78,42 @@ export const getOrderPaidAmount = (order) => {
 export const isMarketplaceOrder = (order) =>
   order?.orderSource === 'marketplace';
 
+export const isPickupOrder = (order) => {
+  if (!order) return false;
+  const addrLower = String(order.address || '').toLowerCase();
+  return addrLower.includes('pickup') || addrLower.includes('ambil sendiri');
+};
+
+export const formatClockHHMM = (isoStr) => {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+};
+
+export const formatPickupDateTimeWib = (isoStr, referenceNow = Date.now()) => {
+  if (!isoStr) return '-';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '-';
+  const hhmm = formatClockHHMM(isoStr);
+  const ref = new Date(referenceNow);
+  const isToday =
+    d.getFullYear() === ref.getFullYear() &&
+    d.getMonth() === ref.getMonth() &&
+    d.getDate() === ref.getDate();
+  if (isToday) {
+    return `${hhmm} WIB`;
+  }
+  const dateOpts =
+    d.getFullYear() === ref.getFullYear()
+      ? { day: '2-digit', month: 'short' }
+      : { day: '2-digit', month: 'short', year: 'numeric' };
+  const datePart = d.toLocaleDateString('id-ID', dateOpts);
+  return `${datePart}, ${hhmm} WIB`;
+};
+
 export const normalizeWhatsAppNumber = (phone) => {
   const digits = String(phone || '').replace(/\D/g, '');
   if (!digits) return '';
@@ -260,9 +296,12 @@ export const getReceiptOrderDetails = (order) => {
   const rawAddress = String(order?.address || '').trim();
   const addrLower = rawAddress.toLowerCase();
   const isOnline = isMarketplaceOrder(order);
+  const isPickup = isPickupOrder(order);
 
   let typeLabel = 'Di Tempat';
-  if (isOnline) {
+  if (isPickup) {
+    typeLabel = 'Pickup (Ambil Sendiri)';
+  } else if (isOnline) {
     typeLabel = 'Delivery (Online)';
   } else if (addrLower.startsWith('delivery')) {
     typeLabel = 'Delivery';
@@ -276,7 +315,7 @@ export const getReceiptOrderDetails = (order) => {
     typeLabel = 'Delivery';
   }
 
-  let cleanAddress = stripAllUrlsFromAddress(rawAddress);
+  let cleanAddress = isPickup ? '' : stripAllUrlsFromAddress(rawAddress);
   const cleanLower = cleanAddress.toLowerCase();
   if (
     cleanLower === 'di tempat' ||
@@ -300,6 +339,7 @@ export const getReceiptOrderDetails = (order) => {
     cleanAddress: shouldHideContactAndAddress ? '' : cleanAddress,
     customerPhone: shouldHideContactAndAddress ? '' : customerPhone,
     isOnline,
+    isPickup,
     isDineInOrTakeaway,
   };
 };

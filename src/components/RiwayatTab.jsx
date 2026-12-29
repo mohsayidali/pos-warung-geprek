@@ -14,8 +14,10 @@ import {
   formatIDR,
   formatDateInput,
   formatDeadlineDateTime,
+  formatPickupDateTimeWib,
   getOrderPaidAmount,
   isMarketplaceOrder,
+  isPickupOrder,
   isPreOrder,
   parseAddressWithMapUrl,
 } from '../utils/formatters';
@@ -147,10 +149,13 @@ export default function RiwayatTab({
     const addrLower = (order.address || '').toLowerCase();
     const ojolMeta = getOjolPlatformMeta(order.orderSource);
     const isOnline = isMarketplaceOrder(order);
+    const isPickup = !ojolMeta && isPickupOrder(order);
     const preOrder = !ojolMeta && isPreOrder(order);
-    const isDelivery = !ojolMeta && !preOrder && addrLower.startsWith('delivery');
+    const isDelivery =
+      !ojolMeta && !isPickup && !preOrder && addrLower.startsWith('delivery');
     const isBungkus =
       !ojolMeta &&
+      !isPickup &&
       !preOrder &&
       (addrLower.includes('bungkus') || addrLower.includes('takeaway'));
 
@@ -166,6 +171,8 @@ export default function RiwayatTab({
 
     const typeBadgeClass = ojolMeta
       ? ojolMeta.badgeClass
+      : isPickup
+      ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
       : preOrder
       ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
       : isDelivery
@@ -199,6 +206,7 @@ export default function RiwayatTab({
     return {
       ojolMeta,
       isOnline,
+      isPickup,
       preOrder,
       isDelivery,
       methodBadgeClass,
@@ -363,6 +371,7 @@ export default function RiwayatTab({
             const {
               ojolMeta,
               isOnline,
+              isPickup,
               preOrder,
               isDelivery,
               methodBadgeClass,
@@ -390,6 +399,11 @@ export default function RiwayatTab({
                       {isOnline && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-indigo-600 text-white border border-indigo-700">
                           ONLINE
+                        </span>
+                      )}
+                      {isPickup && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-purple-600 text-white border border-purple-700">
+                          PICKUP
                         </span>
                       )}
                       <span
@@ -432,6 +446,8 @@ export default function RiwayatTab({
                     >
                       {ojolMeta
                         ? ojolMeta.label
+                        : isPickup
+                        ? 'Pickup'
                         : preOrder
                         ? 'Pesanan'
                         : isDelivery || isOnline || Boolean(parseAddressWithMapUrl(order.address).mapUrl)
@@ -451,7 +467,7 @@ export default function RiwayatTab({
                       {formatIDR(Math.max(0, order.total - order.platformFee))}
                     </p>
                   )}
-                  {!ojolMeta && (isDelivery || preOrder || isOnline || parseAddressWithMapUrl(order.address).mapUrl) && (() => {
+                  {!ojolMeta && !isPickup && (isDelivery || preOrder || isOnline || parseAddressWithMapUrl(order.address).mapUrl) && (() => {
                     const parsedAddr = parseAddressWithMapUrl(order.address);
                     return (
                       <div className="space-y-1.5">
@@ -480,10 +496,20 @@ export default function RiwayatTab({
                       </div>
                     );
                   })()}
-                  {preOrder && order.deadlineAt && (
-                    <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 tabular-nums">
+                  {(preOrder || isPickup) && order.deadlineAt && (
+                    <p
+                      className={`text-[11px] font-bold flex items-center gap-1 tabular-nums ${
+                        isPickup
+                          ? 'text-purple-700 dark:text-purple-300'
+                          : 'text-indigo-700 dark:text-indigo-300'
+                      }`}
+                    >
                       <CalendarClock size={12} />
-                      <span>Deadline: {formatDeadlineDateTime(order.deadlineAt)}</span>
+                      <span>
+                        {isPickup
+                          ? `Jam Ambil: ${formatPickupDateTimeWib(order.deadlineAt)}`
+                          : `Deadline: ${formatDeadlineDateTime(order.deadlineAt)}`}
+                      </span>
                     </p>
                   )}
                   <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug">
@@ -568,6 +594,7 @@ export default function RiwayatTab({
                   const {
                     ojolMeta,
                     isOnline,
+                    isPickup,
                     preOrder,
                     isDelivery,
                     methodBadgeClass,
@@ -581,7 +608,7 @@ export default function RiwayatTab({
                       className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 transition-colors"
                     >
                       <td className="py-3 px-4 font-mono font-bold text-[var(--accent-text)] whitespace-nowrap tabular-nums">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span>{order.id}</span>
                           {ojolMeta && (
                             <span
@@ -593,6 +620,11 @@ export default function RiwayatTab({
                           {isOnline && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold font-sans tracking-wide bg-indigo-600 text-white">
                               ONLINE
+                            </span>
+                          )}
+                          {isPickup && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold font-sans tracking-wide bg-purple-600 text-white">
+                              PICKUP
                             </span>
                           )}
                         </div>
@@ -627,11 +659,19 @@ export default function RiwayatTab({
                             {formatIDR(Math.max(0, order.total - order.platformFee))}
                           </div>
                         )}
-                        {preOrder && order.deadlineAt && (
-                          <div className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 mt-0.5 tabular-nums">
+                        {(preOrder || isPickup) && order.deadlineAt && (
+                          <div
+                            className={`text-[11px] font-semibold flex items-center gap-1 mt-0.5 tabular-nums ${
+                              isPickup
+                                ? 'text-purple-700 dark:text-purple-300'
+                                : 'text-indigo-700 dark:text-indigo-300'
+                            }`}
+                          >
                             <CalendarClock size={11} />
                             <span>
-                              Deadline: {formatDeadlineDateTime(order.deadlineAt)}
+                              {isPickup
+                                ? `Jam Ambil: ${formatPickupDateTimeWib(order.deadlineAt)}`
+                                : `Deadline: ${formatDeadlineDateTime(order.deadlineAt)}`}
                             </span>
                           </div>
                         )}
@@ -644,6 +684,15 @@ export default function RiwayatTab({
                                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${typeBadgeClass}`}
                               >
                                 {ojolMeta.label}
+                              </span>
+                            );
+                          }
+                          if (isPickup) {
+                            return (
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${typeBadgeClass}`}
+                              >
+                                Pickup
                               </span>
                             );
                           }
