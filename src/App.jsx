@@ -27,6 +27,10 @@ import {
 } from './utils/bluetoothPrinter';
 import { exportOrdersToExcel } from './utils/exportExcel';
 import {
+  isOjolSource,
+  insertOjolOrdersWithFallback,
+} from './utils/ojol';
+import {
   DEFAULT_THEME,
   loadThemePrefs,
   saveThemePrefs,
@@ -59,6 +63,18 @@ const mapOrderRow = (o) => {
       ? total
       : 0;
 
+  const isOjol = isOjolSource(o.order_source);
+  const hasPlatformFeeCol =
+    o.platform_fee !== undefined && o.platform_fee !== null;
+  const rawPlatformFee = hasPlatformFeeCol ? Number(o.platform_fee) || 0 : 0;
+  const fallbackFee =
+    isOjol && !hasPlatformFeeCol && Number(o.discount_amount) > 0
+      ? Number(o.discount_amount) || 0
+      : 0;
+  const platformFee = rawPlatformFee > 0 ? rawPlatformFee : fallbackFee;
+  const discountAmount =
+    isOjol && fallbackFee > 0 ? 0 : Number(o.discount_amount) || 0;
+
   return {
     id: o.id,
     date: o.date,
@@ -67,11 +83,12 @@ const mapOrderRow = (o) => {
     address: o.address,
     orderSource: o.order_source || 'pos',
     deliveryFee: Number(o.delivery_fee) || 0,
+    platformFee,
     paymentMethod:
       o.payment_method || (o.method === 'Bayar Nanti' ? '' : o.method || ''),
     items: o.items || [],
     subTotal: Number(o.sub_total) || 0,
-    discountAmount: Number(o.discount_amount) || 0,
+    discountAmount,
     voucherCode: o.voucher_code || o.voucherCode || '',
     extraCharge: Number(o.extra_charge) || 0,
     total,
@@ -1339,6 +1356,41 @@ export default function App() {
     setShowPdfReportModal(true);
   };
 
+  const handleSaveOjolOrders = async (
+    rows,
+    { mode = 'manual', platformLabel = 'Ojol', duplicateCount = 0 } = {}
+  ) => {
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+    const { data, error } = await insertOjolOrdersWithFallback(supabase, rows);
+    if (error) {
+      showToast('Gagal menyimpan rekap ojol: ' + error.message, 'error');
+      return false;
+    }
+
+    const mappedNew = (data || rows).map(mapOrderRow);
+    setOrders((prev) => {
+      const existingIds = new Set(mappedNew.map((o) => o.id));
+      return [...mappedNew, ...prev.filter((o) => !existingIds.has(o.id))].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
+    });
+
+    if (mode === 'import') {
+      const dupText =
+        duplicateCount > 0 ? ` (${duplicateCount} duplikat dilewati)` : '';
+      showToast(
+        `${mappedNew.length} transaksi ${platformLabel} berhasil diimpor${dupText}.`,
+        'success'
+      );
+    } else {
+      showToast(
+        `Rekap harian ${platformLabel} berhasil disimpan ke Laporan.`,
+        'success'
+      );
+    }
+    return true;
+  };
+
   if (checkingAuth) return null;
 
   if (!currentUser) {
@@ -1473,6 +1525,8 @@ export default function App() {
             setReportPaymentFilter={setReportPaymentFilter}
             onExportExcel={handleExportExcelReport}
             onOpenPdfPreview={handleOpenPdfPreview}
+            onSaveOjolOrders={handleSaveOjolOrders}
+            onShowToast={showToast}
           />
         )}
       </main>

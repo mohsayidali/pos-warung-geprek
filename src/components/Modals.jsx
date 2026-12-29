@@ -2127,6 +2127,10 @@ export function PdfReportModal({
     (s, o) => s + (Number(o.discountAmount) || 0),
     0
   );
+  const totalKomisiOjol = filteredOrders.reduce(
+    (s, o) => s + (Number(o.platformFee) || 0),
+    0
+  );
   const totalItemsSold = filteredOrders.reduce(
     (s, o) =>
       s +
@@ -2151,12 +2155,11 @@ export function PdfReportModal({
     .slice(0, 5);
 
   const summaryMethods = ['Tunai', 'QRIS', 'Transfer'];
-  if (
-    filteredOrders.some((o) => o.method === 'Bayar Nanti') ||
-    paymentFilter === 'Bayar Nanti'
-  ) {
-    summaryMethods.push('Bayar Nanti');
-  }
+  ['ShopeeFood', 'GrabFood', 'GoFood', 'Bayar Nanti'].forEach((m) => {
+    if (filteredOrders.some((o) => o.method === m) || paymentFilter === m) {
+      summaryMethods.push(m);
+    }
+  });
 
   const paymentSummary = summaryMethods.map((method) => {
     const mOrders = filteredOrders.filter((o) => o.method === method);
@@ -2191,6 +2194,9 @@ export function PdfReportModal({
             <option value="Tunai">Tunai</option>
             <option value="QRIS">QRIS</option>
             <option value="Transfer">Transfer</option>
+            <option value="ShopeeFood">ShopeeFood</option>
+            <option value="GrabFood">GrabFood</option>
+            <option value="GoFood">GoFood</option>
             <option value="Bayar Nanti">Bayar Nanti</option>
           </select>
 
@@ -2270,10 +2276,15 @@ export function PdfReportModal({
             </div>
             <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50">
               <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
-                Total Diskon
+                {totalKomisiOjol > 0 ? 'Diskon / Komisi Ojol' : 'Total Diskon'}
               </p>
               <p className="text-sm font-black text-red-600 mt-0.5 tabular-nums">
                 {formatIDR(totalDiskon)}
+                {totalKomisiOjol > 0 && (
+                  <span className="block text-[9px] font-bold text-orange-600">
+                    Komisi Ojol: {formatIDR(totalKomisiOjol)}
+                  </span>
+                )}
               </p>
             </div>
             <div className="p-2.5 rounded-lg border border-slate-200 bg-slate-50">

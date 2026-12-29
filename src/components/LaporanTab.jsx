@@ -8,6 +8,9 @@ import {
   Calculator,
   Award,
   Clock,
+  Bike,
+  Layers,
+  Tag,
 } from 'lucide-react';
 import {
   formatIDR,
@@ -15,7 +18,9 @@ import {
   formatDisplayDateShort,
   getOrderPaidAmount,
 } from '../utils/formatters';
+import { OJOL_PLATFORMS, getOrderChannelKey } from '../utils/ojol';
 import { RevenueBarChart, PeakHourBarChart } from './Charts';
+import OjolRecapModal from './OjolRecapModal';
 
 const PERIOD_OPTIONS = ['Hari Ini', '7 Hari Terakhir', 'Bulan Ini', 'Kustom'];
 
@@ -31,8 +36,11 @@ export default function LaporanTab({
   setReportPaymentFilter,
   onExportExcel,
   onOpenPdfPreview,
+  onSaveOjolOrders,
+  onShowToast,
 }) {
   const [todayAnchor, setTodayAnchor] = useState(() => formatDateInput(new Date()));
+  const [showOjolModal, setShowOjolModal] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -221,9 +229,12 @@ export default function LaporanTab({
 
   const paymentBreakdown = useMemo(() => {
     const methods = [
-      { key: 'Tunai', label: 'Tunai', colorClass: 'bg-emerald-500' },
-      { key: 'QRIS', label: 'QRIS', colorClass: 'bg-sky-500' },
-      { key: 'Transfer', label: 'Transfer', colorClass: 'bg-orange-500' },
+      { key: 'Tunai', label: 'Tunai', colorClass: 'bg-emerald-500', badgeClass: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60' },
+      { key: 'QRIS', label: 'QRIS', colorClass: 'bg-sky-500', badgeClass: 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60' },
+      { key: 'Transfer', label: 'Transfer', colorClass: 'bg-blue-500', badgeClass: 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/60' },
+      { key: 'ShopeeFood', label: 'ShopeeFood', colorClass: OJOL_PLATFORMS.shopeefood.barClass, badgeClass: OJOL_PLATFORMS.shopeefood.badgeClass },
+      { key: 'GrabFood', label: 'GrabFood', colorClass: OJOL_PLATFORMS.grabfood.barClass, badgeClass: OJOL_PLATFORMS.grabfood.badgeClass },
+      { key: 'GoFood', label: 'GoFood', colorClass: OJOL_PLATFORMS.gofood.barClass, badgeClass: OJOL_PLATFORMS.gofood.badgeClass },
     ];
 
     const grandTotal = activeOrders.reduce(
@@ -243,6 +254,70 @@ export default function LaporanTab({
       };
     });
   }, [activeOrders]);
+
+  const channelBreakdown = useMemo(() => {
+    const channels = [
+      {
+        key: 'pos',
+        label: 'Kasir Langsung',
+        barClass: 'bg-slate-800 dark:bg-zinc-200',
+        badgeClass: 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
+      },
+      {
+        key: 'marketplace',
+        label: 'Marketplace Delivery (Web)',
+        barClass: 'bg-indigo-500',
+        badgeClass: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
+      },
+      {
+        key: 'shopeefood',
+        label: 'ShopeeFood',
+        barClass: OJOL_PLATFORMS.shopeefood.barClass,
+        badgeClass: OJOL_PLATFORMS.shopeefood.badgeClass,
+      },
+      {
+        key: 'grabfood',
+        label: 'GrabFood',
+        barClass: OJOL_PLATFORMS.grabfood.barClass,
+        badgeClass: OJOL_PLATFORMS.grabfood.badgeClass,
+      },
+      {
+        key: 'gofood',
+        label: 'GoFood',
+        barClass: OJOL_PLATFORMS.gofood.barClass,
+        badgeClass: OJOL_PLATFORMS.gofood.badgeClass,
+      },
+    ];
+
+    const grandTotal = activeOrders.reduce(
+      (s, o) => s + getOrderPaidAmount(o),
+      0
+    );
+
+    return channels.map((ch) => {
+      const chOrders = activeOrders.filter((o) => getOrderChannelKey(o) === ch.key);
+      const amount = chOrders.reduce((s, o) => s + getOrderPaidAmount(o), 0);
+      const pct = grandTotal > 0 ? Math.round((amount / grandTotal) * 100) : 0;
+      return {
+        ...ch,
+        count: chOrders.length,
+        amount,
+        pct,
+      };
+    });
+  }, [activeOrders]);
+
+  const { totalVoucherDiscount, totalPlatformFee } = useMemo(() => {
+    let voucher = 0;
+    let fee = 0;
+    activeOrders.forEach((o) => {
+      voucher += Number(o.discountAmount) || 0;
+      fee += Number(o.platformFee) || 0;
+    });
+    return { totalVoucherDiscount: voucher, totalPlatformFee: fee };
+  }, [activeOrders]);
+
+  const netAfterDeductions = Math.max(0, totalRevenue - totalPlatformFee);
 
   return (
     <div className="h-full overflow-y-auto pr-0.5 custom-scrollbar space-y-4 pb-20 md:pb-6">
@@ -305,8 +380,20 @@ export default function LaporanTab({
             <option value="Tunai">Tunai</option>
             <option value="QRIS">QRIS</option>
             <option value="Transfer">Transfer</option>
+            <option value="ShopeeFood">ShopeeFood</option>
+            <option value="GrabFood">GrabFood</option>
+            <option value="GoFood">GoFood</option>
             <option value="Bayar Nanti">Bayar Nanti</option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => setShowOjolModal(true)}
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 theme-ctrl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Bike size={14} />
+            <span>+ Rekap Ojol</span>
+          </button>
 
           <button
             type="button"
@@ -482,17 +569,21 @@ export default function LaporanTab({
             </span>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {paymentBreakdown.map((m) => (
               <div key={m.key} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs tabular-nums">
-                  <div className="font-bold text-slate-800 dark:text-zinc-200">
-                    <span>{m.label}</span>{' '}
-                    <span className="text-slate-400 dark:text-zinc-500 font-semibold">
-                      ({m.count}x)
+                <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-zinc-200 min-w-0">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${m.badgeClass}`}
+                    >
+                      {m.label}
+                    </span>
+                    <span className="text-slate-400 dark:text-zinc-500 font-semibold whitespace-nowrap">
+                      ({m.count}x · {m.pct}%)
                     </span>
                   </div>
-                  <div className="font-extrabold text-slate-900 dark:text-zinc-100">
+                  <div className="font-extrabold text-slate-900 dark:text-zinc-100 whitespace-nowrap">
                     {formatIDR(m.amount)}
                   </div>
                 </div>
@@ -507,6 +598,115 @@ export default function LaporanTab({
           </div>
         </div>
       </div>
+
+      {/* Pendapatan per Kanal / Sumber & Rincian Potongan */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 theme-card p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-zinc-100 flex items-center gap-2">
+              <Layers size={16} className="text-[var(--accent-text)]" />
+              <span>Pendapatan per Kanal / Sumber</span>
+            </h3>
+            <span className="text-xs text-slate-500 dark:text-zinc-400 font-medium tabular-nums">
+              {formatIDR(totalRevenue)}
+            </span>
+          </div>
+
+          <div className="space-y-3.5">
+            {channelBreakdown.map((ch) => (
+              <div key={ch.key} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${ch.badgeClass}`}
+                    >
+                      {ch.label}
+                    </span>
+                    <span className="text-slate-400 dark:text-zinc-500 font-semibold whitespace-nowrap">
+                      {ch.count} nota · {ch.pct}%
+                    </span>
+                  </div>
+                  <span className="font-extrabold text-slate-900 dark:text-zinc-100 whitespace-nowrap">
+                    {formatIDR(ch.amount)}
+                  </span>
+                </div>
+                <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${ch.barClass}`}
+                    style={{ width: `${ch.pct}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Rincian Potongan: Diskon Voucher vs Komisi Ojol */}
+        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 theme-card p-4 sm:p-5 flex flex-col justify-between">
+          <div>
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-zinc-100 flex items-center gap-2 mb-4">
+              <Tag size={16} className="text-red-500" />
+              <span>Rincian Potongan</span>
+            </h3>
+
+            <div className="space-y-2.5 tabular-nums">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+                    Diskon Voucher
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                    Potongan promo pelanggan
+                  </p>
+                </div>
+                <span className="text-xs sm:text-sm font-extrabold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                  {totalVoucherDiscount > 0
+                    ? `-${formatIDR(totalVoucherDiscount)}`
+                    : formatIDR(0)}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-orange-50/60 dark:bg-orange-950/25 border border-orange-200/70 dark:border-orange-900/50 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+                    Potongan Komisi Ojol
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                    Biaya layanan platform (Shopee/Grab/GoFood)
+                  </p>
+                </div>
+                <span className="text-xs sm:text-sm font-extrabold text-red-600 dark:text-red-400 whitespace-nowrap">
+                  {totalPlatformFee > 0
+                    ? `-${formatIDR(totalPlatformFee)}`
+                    : formatIDR(0)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3.5 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2 tabular-nums">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Estimasi Bersih
+              </p>
+              <p className="text-[10px] text-slate-400 dark:text-zinc-500">
+                Pendapatan − Komisi Ojol
+              </p>
+            </div>
+            <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+              {formatIDR(netAfterDeductions)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <OjolRecapModal
+        isOpen={showOjolModal}
+        onClose={() => setShowOjolModal(false)}
+        existingOrders={orders}
+        onSaveOjolOrders={onSaveOjolOrders}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 }

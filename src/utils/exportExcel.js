@@ -8,7 +8,15 @@ export const exportOrdersToExcel = ({
 }) => {
   const paymentMethods =
     paymentFilter === 'ALL'
-      ? ['Tunai', 'QRIS', 'Transfer', 'Bayar Nanti']
+      ? [
+          'Tunai',
+          'QRIS',
+          'Transfer',
+          'ShopeeFood',
+          'GrabFood',
+          'GoFood',
+          'Bayar Nanti',
+        ]
       : [paymentFilter];
 
   let tablesHtml = '';
@@ -32,7 +40,8 @@ export const exportOrdersToExcel = ({
             <th style="padding:10px;">Tipe / Alamat</th>
             <th style="padding:10px;">Detail Rincian Pesanan</th>
             <th style="padding:10px;">Status Bayar</th>
-            <th style="padding:10px; text-align:right;">Diskon</th>
+            <th style="padding:10px; text-align:right;">Diskon Voucher</th>
+            <th style="padding:10px; text-align:right;">Komisi Ojol</th>
             <th style="padding:10px; text-align:right;">Total Tagihan</th>
             <th style="padding:10px; text-align:right;">Dana Diterima</th>
           </tr>
@@ -41,6 +50,7 @@ export const exportOrdersToExcel = ({
           ${methodOrders
             .map((o) => {
               const paid = getOrderPaidAmount(o);
+              const fee = Number(o.platformFee) || 0;
               const statusLabel =
                 o.paymentStatus === 'DP'
                   ? `DP (Sisa Rp ${(Number(o.remainingAmount) || 0).toLocaleString('id-ID')})`
@@ -58,7 +68,8 @@ export const exportOrdersToExcel = ({
               <td style="padding:8px;">${o.address}${deadlineInfo}</td>
               <td style="padding:8px;">${(o.items || []).map((i) => `${i.qty}x ${i.name} ${i.note ? '[' + i.note + ']' : ''}`).join(', ')}</td>
               <td style="padding:8px; font-weight:bold;">${statusLabel}</td>
-              <td style="padding:8px; text-align:right; color:#ef4444;">${o.discountAmount ? 'Rp ' + o.discountAmount.toLocaleString('id-ID') : '-'}</td>
+              <td style="padding:8px; text-align:right; color:#d97706;">${o.discountAmount ? 'Rp ' + o.discountAmount.toLocaleString('id-ID') : '-'}</td>
+              <td style="padding:8px; text-align:right; color:#ef4444;">${fee > 0 ? 'Rp ' + fee.toLocaleString('id-ID') : '-'}</td>
               <td style="padding:8px; text-align:right;">Rp ${o.total.toLocaleString('id-ID')}</td>
               <td style="padding:8px; text-align:right; font-weight:bold; color:#10b981;">Rp ${paid.toLocaleString('id-ID')}</td>
             </tr>
@@ -66,7 +77,7 @@ export const exportOrdersToExcel = ({
             })
             .join('')}
           <tr style="background-color:#f8fafc; font-weight:bold;">
-            <td colspan="8" style="padding:10px; text-align:right;">TOTAL DANA DITERIMA (${method.toUpperCase()}):</td>
+            <td colspan="9" style="padding:10px; text-align:right;">TOTAL DANA DITERIMA (${method.toUpperCase()}):</td>
             <td style="padding:10px; text-align:right; color:#10b981; font-size:14px;">Rp ${methodTotal.toLocaleString('id-ID')}</td>
           </tr>
         </tbody>

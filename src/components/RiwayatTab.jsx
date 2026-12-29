@@ -19,6 +19,16 @@ import {
   isPreOrder,
   parseAddressWithMapUrl,
 } from '../utils/formatters';
+import { getOjolPlatformMeta, getOrderChannelKey } from '../utils/ojol';
+
+const SOURCE_FILTERS = [
+  { id: 'all', label: 'Semua' },
+  { id: 'pos', label: 'Kasir' },
+  { id: 'marketplace', label: 'Online Web' },
+  { id: 'shopeefood', label: 'ShopeeFood' },
+  { id: 'grabfood', label: 'GrabFood' },
+  { id: 'gofood', label: 'GoFood' },
+];
 
 export default function RiwayatTab({
   orders,
@@ -35,6 +45,7 @@ export default function RiwayatTab({
   displayPrefs,
 }) {
   const [todayAnchor, setTodayAnchor] = useState(() => formatDateInput(new Date()));
+  const [selectedSourceFilter, setSelectedSourceFilter] = useState('all');
   const isLega = displayPrefs?.density === 'lega';
   const boldPrices = Boolean(displayPrefs?.boldPrices);
   const showButtonLabels = Boolean(displayPrefs?.showButtonLabels);
@@ -79,13 +90,16 @@ export default function RiwayatTab({
       const matchEnd = !historyEndDate || orderDateStr <= historyEndDate;
       const matchPayment =
         selectedPaymentFilter === 'ALL' || o.method === selectedPaymentFilter;
+      const matchSource =
+        selectedSourceFilter === 'all' ||
+        getOrderChannelKey(o) === selectedSourceFilter;
       const matchQuery =
         !query ||
         o.id.toLowerCase().includes(query) ||
         (o.customerName && o.customerName.toLowerCase().includes(query)) ||
         (o.address && o.address.toLowerCase().includes(query));
 
-      return matchStart && matchEnd && matchPayment && matchQuery;
+      return matchStart && matchEnd && matchPayment && matchSource && matchQuery;
     });
   }, [
     orders,
@@ -93,6 +107,7 @@ export default function RiwayatTab({
     historyEndDate,
     historySearchQuery,
     selectedPaymentFilter,
+    selectedSourceFilter,
   ]);
 
   const totalRevenue = useMemo(
@@ -130,23 +145,28 @@ export default function RiwayatTab({
 
   const getOrderMeta = (order) => {
     const addrLower = (order.address || '').toLowerCase();
+    const ojolMeta = getOjolPlatformMeta(order.orderSource);
     const isOnline = isMarketplaceOrder(order);
-    const preOrder = isPreOrder(order);
-    const isDelivery = !preOrder && addrLower.startsWith('delivery');
+    const preOrder = !ojolMeta && isPreOrder(order);
+    const isDelivery = !ojolMeta && !preOrder && addrLower.startsWith('delivery');
     const isBungkus =
+      !ojolMeta &&
       !preOrder &&
       (addrLower.includes('bungkus') || addrLower.includes('takeaway'));
 
-    const methodBadgeClass =
-      order.method === 'Tunai'
-        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-        : order.method === 'QRIS'
-        ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
-        : order.method === 'Bayar Nanti' || order.paymentStatus === 'Belum Bayar'
-        ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60'
-        : 'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60';
+    const methodBadgeClass = ojolMeta
+      ? ojolMeta.badgeClass
+      : order.method === 'Tunai'
+      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+      : order.method === 'QRIS'
+      ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
+      : order.method === 'Bayar Nanti' || order.paymentStatus === 'Belum Bayar'
+      ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60'
+      : 'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/60';
 
-    const typeBadgeClass = preOrder
+    const typeBadgeClass = ojolMeta
+      ? ojolMeta.badgeClass
+      : preOrder
       ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60'
       : isDelivery
       ? 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/60'
@@ -177,6 +197,7 @@ export default function RiwayatTab({
           };
 
     return {
+      ojolMeta,
       isOnline,
       preOrder,
       isDelivery,
@@ -291,9 +312,38 @@ export default function RiwayatTab({
             <option value="Tunai">Tunai</option>
             <option value="QRIS">QRIS</option>
             <option value="Transfer">Transfer</option>
+            <option value="ShopeeFood">ShopeeFood</option>
+            <option value="GrabFood">GrabFood</option>
+            <option value="GoFood">GoFood</option>
             <option value="Bayar Nanti">Bayar Nanti</option>
           </select>
         </div>
+      </div>
+
+      {/* Filter Sumber Pesanan */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 mb-2.5 custom-scrollbar flex-shrink-0">
+        {SOURCE_FILTERS.map((src) => {
+          const active = selectedSourceFilter === src.id;
+          const ojolMeta = getOjolPlatformMeta(src.id);
+          return (
+            <button
+              key={src.id}
+              type="button"
+              onClick={() => setSelectedSourceFilter(src.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap flex-shrink-0 border transition-colors cursor-pointer ${
+                active
+                  ? ojolMeta
+                    ? ojolMeta.solidBadgeClass
+                    : src.id === 'marketplace'
+                    ? 'bg-indigo-600 text-white border-indigo-700'
+                    : 'bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-slate-900 dark:border-zinc-100'
+                  : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
+              }`}
+            >
+              {src.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAMPILAN MOBILE (< md): Kartu Transaksi Tanpa Scroll Horizontal */}
@@ -311,6 +361,7 @@ export default function RiwayatTab({
         ) : (
           filteredOrders.map((order) => {
             const {
+              ojolMeta,
               isOnline,
               preOrder,
               isDelivery,
@@ -329,6 +380,13 @@ export default function RiwayatTab({
                       <span className="font-mono text-xs font-extrabold text-[var(--accent-text)] tabular-nums">
                         {order.id}
                       </span>
+                      {ojolMeta && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide border ${ojolMeta.solidBadgeClass}`}
+                        >
+                          {ojolMeta.badgeText}
+                        </span>
+                      )}
                       {isOnline && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-indigo-600 text-white border border-indigo-700">
                           ONLINE
@@ -372,7 +430,9 @@ export default function RiwayatTab({
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border mt-0.5 ${typeBadgeClass}`}
                     >
-                      {preOrder
+                      {ojolMeta
+                        ? ojolMeta.label
+                        : preOrder
                         ? 'Pesanan'
                         : isDelivery || isOnline || Boolean(parseAddressWithMapUrl(order.address).mapUrl)
                         ? 'Delivery'
@@ -385,7 +445,13 @@ export default function RiwayatTab({
                   <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
                     {order.customerName || 'Pelanggan'}
                   </p>
-                  {(isDelivery || preOrder || isOnline || parseAddressWithMapUrl(order.address).mapUrl) && (() => {
+                  {ojolMeta && Number(order.platformFee) > 0 && (
+                    <p className="text-[11px] font-semibold text-red-600 dark:text-red-400 tabular-nums">
+                      Komisi Platform: -{formatIDR(order.platformFee)} • Bersih{' '}
+                      {formatIDR(Math.max(0, order.total - order.platformFee))}
+                    </p>
+                  )}
+                  {!ojolMeta && (isDelivery || preOrder || isOnline || parseAddressWithMapUrl(order.address).mapUrl) && (() => {
                     const parsedAddr = parseAddressWithMapUrl(order.address);
                     return (
                       <div className="space-y-1.5">
@@ -500,6 +566,7 @@ export default function RiwayatTab({
               ) : (
                 filteredOrders.map((order) => {
                   const {
+                    ojolMeta,
                     isOnline,
                     preOrder,
                     isDelivery,
@@ -516,6 +583,13 @@ export default function RiwayatTab({
                       <td className="py-3 px-4 font-mono font-bold text-[var(--accent-text)] whitespace-nowrap tabular-nums">
                         <div className="flex items-center gap-1.5">
                           <span>{order.id}</span>
+                          {ojolMeta && (
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold font-sans tracking-wide border ${ojolMeta.solidBadgeClass}`}
+                            >
+                              {ojolMeta.badgeText}
+                            </span>
+                          )}
                           {isOnline && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-extrabold font-sans tracking-wide bg-indigo-600 text-white">
                               ONLINE
@@ -547,6 +621,12 @@ export default function RiwayatTab({
                             .map((i) => `${i.qty}x ${i.name}`)
                             .join(', ')}
                         </div>
+                        {ojolMeta && Number(order.platformFee) > 0 && (
+                          <div className="text-[10px] font-semibold text-red-600 dark:text-red-400 mt-0.5 tabular-nums">
+                            Komisi: -{formatIDR(order.platformFee)} · Bersih{' '}
+                            {formatIDR(Math.max(0, order.total - order.platformFee))}
+                          </div>
+                        )}
                         {preOrder && order.deadlineAt && (
                           <div className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1 mt-0.5 tabular-nums">
                             <CalendarClock size={11} />
@@ -558,6 +638,15 @@ export default function RiwayatTab({
                       </td>
                       <td className="py-3 px-4 max-w-[210px]">
                         {(() => {
+                          if (ojolMeta) {
+                            return (
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${typeBadgeClass}`}
+                              >
+                                {ojolMeta.label}
+                              </span>
+                            );
+                          }
                           const parsedAddr = parseAddressWithMapUrl(order.address);
                           const showDetails =
                             isDelivery || preOrder || isOnline || Boolean(parsedAddr.mapUrl);
